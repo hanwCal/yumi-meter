@@ -43,6 +43,8 @@ CLAUDE_CONFIG_DIR="$HOME/.claude-work" claude auth login
 
 Select **Separate account directory** in each card and enter the matching directory. Browser-only logins need a corresponding CLI sign-in. If a refresh fails, the last successful reading stays visible with its timestamp and a stale indicator. A provider can omit individual windows or reset times.
 
+Choose **Rename plan** on a Codex or Claude card to give that subscription a display name. **Use original name** clears it. The card also shows the provider’s reported tier and any registered Claude workspace. A connected collector syncs your display name to Console, where a name you set directly takes precedence.
+
 ### API credentials and local files
 
 Start Yumi Meter with your API key variables in its environment, or put them in `~/.config/yumi-meter/keys.env` and restart the service. A file entry has the form `WORK_OPENAI_ADMIN_KEY=your-key`. Use that variable name in the account editor. To prepare the private file:

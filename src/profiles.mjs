@@ -11,6 +11,13 @@ export const defaultProfiles = [
 
 export class InputError extends Error {}
 
+export function normalizePlanDisplayName(value) {
+  if (typeof value !== 'string' || /[\p{Cc}\p{Cf}\p{Cs}]/u.test(value) || value.trim().length > 80) {
+    throw new InputError('Use a plan display name of up to 80 characters without hidden formatting.');
+  }
+  return value.trim();
+}
+
 export function normalizeEmail(raw) {
   if (typeof raw !== 'string') return null;
   const email = raw.trim().toLowerCase();
@@ -33,6 +40,11 @@ function parseProfile(input, id) {
     throw new InputError('Choose a supported provider.');
   }
   const profile = { id, label: input.label.trim(), provider: input.provider };
+  if (input.planDisplayName != null) {
+    if (input.provider.endsWith('-api')) throw new InputError('Only subscription plans have a display name.');
+    const name = normalizePlanDisplayName(input.planDisplayName);
+    if (name) profile.planDisplayName = name;
+  }
   if (input.email !== undefined) {
     const email = normalizeEmail(input.email);
     if (!email || input.provider.endsWith('-api')) throw new InputError('Use a valid subscription sign-in email.');
@@ -120,6 +132,9 @@ export function createProfiles(path, defaults = defaultProfiles) {
         if (input?.id != null && !existing) throw new InputError('Account no longer exists. Refresh and try again.');
         const profile = parseProfile(matchVerifiedLogin && existing ? { ...input, label: existing.label } : input,
           existing?.id || randomUUID());
+        if (existing?.provider === profile.provider && existing.planDisplayName && !Object.hasOwn(input, 'planDisplayName')) {
+          profile.planDisplayName = existing.planDisplayName;
+        }
         if (matchVerifiedLogin && existing?.workspaceId && profile.workspaceId !== existing.workspaceId) {
           throw new InputError('The provider did not confirm the previously connected Claude workspace. Choose that workspace and try again.');
         }
@@ -143,6 +158,19 @@ export function createProfiles(path, defaults = defaultProfiles) {
         }
         save(existing ? accounts.map((p) => p.id === profile.id ? profile : p) : [...accounts, profile]);
         return profile;
+      });
+    },
+    renamePlan(id, value) {
+      const name = normalizePlanDisplayName(value);
+      return withConfigLock(path, () => {
+        if (path) accounts = readProfiles(path, defaults);
+        const existing = accounts.find((p) => p.id === id);
+        if (!existing) throw new InputError('Account no longer exists. Refresh and try again.');
+        if (existing.provider.endsWith('-api')) throw new InputError('Only subscription plans have a display name.');
+        const profile = { ...existing };
+        if (name) profile.planDisplayName = name;
+        else delete profile.planDisplayName;
+        save(accounts.map((p) => p.id === id ? profile : p));
       });
     },
     remove(id) {

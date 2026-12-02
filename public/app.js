@@ -112,11 +112,11 @@ function summary(accounts, now) {
   }
   const remaining = tightest ? 100 - tightest.window.usedPercent : null;
   byId('quota-value').textContent = tightest ? number.format(remaining) + '%' : '—';
-  byId('quota-detail').textContent = tightest ? [tightest.account.email || tightest.account.label, tightest.account.planLabel, tightest.window.label].filter(Boolean).join(' · ') : 'No current quota reading';
+  byId('quota-detail').textContent = tightest ? [tightest.account.email || tightest.account.label, tightest.account.planDisplayName || tightest.account.planLabel, tightest.window.label].filter(Boolean).join(' · ') : 'No current quota reading';
   byId('quota-dial').replaceChildren(gauge(remaining));
   byId('quota-dial').classList.toggle('unavailable', !tightest);
   byId('reset-value').textContent = next ? interval(next.reset - now) : '—';
-  byId('reset-detail').textContent = next ? [next.account.email || next.account.label, next.account.planLabel, next.window.label].filter(Boolean).join(' · ') + ' · ' + localDateTime.format(next.reset) : 'No upcoming reset reported';
+  byId('reset-detail').textContent = next ? [next.account.email || next.account.label, next.account.planDisplayName || next.account.planLabel, next.window.label].filter(Boolean).join(' · ') + ' · ' + localDateTime.format(next.reset) : 'No upcoming reset reported';
   byId('reset-dial').replaceChildren(clock(next?.reset ?? null));
   byId('reset-dial').classList.toggle('unavailable', !next);
 }
@@ -242,9 +242,15 @@ function accountCard(account, now) {
   id.append(node('h3', '', account.email || account.label));
   const provider = node('div', 'provider-line');
   provider.append(node('span', '', brands[account.provider]));
-  if (account.planLabel) provider.append(node('span', '', account.planLabel));
-  if (account.plan && account.plan !== 'API billing') {
-    provider.append(node('span', '', planNames.get(account.plan.toLowerCase()) ?? account.plan));
+  if (!api) {
+    if (account.planDisplayName) provider.append(node('span', 'plan-display-name', account.planDisplayName));
+    if (account.planLabel) provider.append(node('span', '', 'Workspace ' + account.planLabel));
+    const tier = reportedTier(account);
+    if (tier) provider.append(node('span', '', account.planDisplayName || account.planLabel ? 'Reported tier ' + tier : tier));
+    const rename = button('Rename plan', 'help-action', () => openPlanEditor(account));
+    rename.dataset.rename = account.id;
+    rename.setAttribute('aria-label', 'Rename plan for ' + brands[account.provider] + ' ' + (account.email || account.label));
+    provider.append(rename);
   }
   id.append(provider);
   const edit = button(null, 'icon-button edit-account', () => openEditor(account));
@@ -301,6 +307,7 @@ function render() {
   summary(accounts, now);
   byId('count').textContent = accounts.length;
   const previousEdit = document.activeElement?.dataset.edit;
+  const previousRename = document.activeElement?.dataset.rename;
   const grid = byId('accounts');
   const openDetails = new Set([...grid.querySelectorAll('.account-card')].filter((card) => card.querySelector('details[open]'))
     .map((card) => card.querySelector('[data-edit]').dataset.edit));
@@ -316,6 +323,7 @@ function render() {
     grid.append(empty);
   }
   if (previousEdit) [...grid.querySelectorAll('[data-edit]')].find((item) => item.dataset.edit === previousEdit)?.focus();
+  if (previousRename) grid.querySelector('[data-rename="' + CSS.escape(previousRename) + '"]')?.focus();
 }
 
 function displayError(id, message) {
@@ -416,6 +424,26 @@ function syncFields() {
     : other ? 'After sign-in, save this profile and refresh its usage.' : 'If you already signed in with this CLI, you can save the account now.';
 }
 
+function reportedTier(account) {
+  return account.plan ? planNames.get(account.plan.toLowerCase()) ?? account.plan : '';
+}
+
+function openPlanEditor(account) {
+  if (saving) return;
+  byId('plan-name-form').dataset.accountId = account.id;
+  byId('plan-context').textContent = [brands[account.provider], account.email || account.label, account.planLabel && 'Workspace ' + account.planLabel].filter(Boolean).join(' · ');
+  const tier = reportedTier(account);
+  const original = account.planLabel || tier || brands[account.provider] + ' subscription';
+  byId('plan-display-name').value = account.planDisplayName || '';
+  byId('plan-display-name').placeholder = original;
+  byId('plan-reference').textContent = tier ? 'Reported tier · ' + tier : 'The provider has not reported a tier.';
+  byId('plan-reset').hidden = !account.planDisplayName;
+  displayError('plan-error', '');
+  byId('plan-editor').showModal();
+  byId('plan-display-name').focus();
+  byId('plan-display-name').select();
+}
+
 function openEditor(account = null) {
   if (saving) return;
   editingId = account?.id ?? null;
@@ -440,28 +468,29 @@ function openEditor(account = null) {
   (byId('login-email').disabled ? byId('account-name') : byId('login-email')).focus();
 }
 
-async function mutate(path, method, body, insideEditor) {
+async function mutate(path, method, body, dialogId) {
   if (saving) return;
   saving = true;
   ++sequence;
   clearTimeout(pollTimer);
   byId('refresh').disabled = true;
-  for (const id of ['save','remove','cancel','close']) byId(id).disabled = true;
+  const controls = ['save','remove','cancel','close','plan-save','plan-reset','plan-cancel','plan-close'];
+  for (const id of controls) byId(id).disabled = true;
   try {
     apply(await request(path, method, body));
-    if (insideEditor) byId('editor').close();
-    byId('announcement').textContent = insideEditor ? 'Accounts updated.' : 'Refresh requested.';
+    if (dialogId) byId(dialogId).close();
+    byId('announcement').textContent = dialogId === 'plan-editor' ? 'Plan name updated.' : dialogId ? 'Accounts updated.' : 'Refresh requested.';
   } catch (error) {
-    displayError(insideEditor ? 'form-error' : 'connection-error', error.message);
+    displayError(dialogId === 'plan-editor' ? 'plan-error' : dialogId ? 'form-error' : 'connection-error', error.message);
   } finally {
     saving = false;
-    for (const id of ['save','remove','cancel','close']) byId(id).disabled = false;
+    for (const id of controls) byId(id).disabled = false;
     byId('refresh').disabled = snapshot.refreshing;
     schedule();
   }
 }
 
-byId('refresh').addEventListener('click', () => mutate('/api/refresh','POST',{},false));
+byId('refresh').addEventListener('click', () => mutate('/api/refresh','POST',{}));
 byId('providers').addEventListener('change', render);
 byId('add').addEventListener('click', () => openEditor());
 byId('account-provider').addEventListener('change', () => {
@@ -477,6 +506,21 @@ byId('login-email').addEventListener('input', syncFields);
 byId('plan-label').addEventListener('input', syncFields);
 for (const id of ['cancel','close']) byId(id).addEventListener('click', () => byId('editor').close());
 byId('editor').addEventListener('cancel', (event) => { if (saving) event.preventDefault(); });
+for (const id of ['plan-cancel','plan-close']) byId(id).addEventListener('click', () => byId('plan-editor').close());
+byId('plan-editor').addEventListener('cancel', (event) => { if (saving) event.preventDefault(); });
+byId('plan-editor').addEventListener('close', () => {
+  const id = byId('plan-name-form').dataset.accountId;
+  byId('accounts').querySelector('[data-rename="' + CSS.escape(id) + '"]')?.focus();
+});
+function savePlanName(name) {
+  const id = byId('plan-name-form').dataset.accountId;
+  mutate('/api/accounts/' + encodeURIComponent(id) + '/plan-name', 'PUT', { name }, 'plan-editor');
+}
+byId('plan-name-form').addEventListener('submit', (event) => {
+  event.preventDefault();
+  savePlanName(byId('plan-display-name').value);
+});
+byId('plan-reset').addEventListener('click', () => savePlanName(''));
 byId('copy').addEventListener('click', async () => {
   try {
     await navigator.clipboard.writeText(byId('login-command').textContent);
@@ -510,7 +554,7 @@ byId('account-form').addEventListener('submit', (event) => {
     body.home = byId('home').value.trim();
     if (!body.home.startsWith('/') && !body.home.startsWith('~/')) return displayError('form-error', 'Use an absolute path or start with ~/.');
   }
-  mutate('/api/accounts','PUT',body,true);
+  mutate('/api/accounts','PUT',body,'editor');
 });
 byId('remove').addEventListener('click', () => {
   if (!confirmingRemove) {
@@ -519,7 +563,7 @@ byId('remove').addEventListener('click', () => {
     byId('remove').textContent = 'Confirm removal';
     return;
   }
-  mutate('/api/accounts/' + encodeURIComponent(editingId),'DELETE',{},true);
+  mutate('/api/accounts/' + encodeURIComponent(editingId),'DELETE',{},'editor');
 });
 
 load();

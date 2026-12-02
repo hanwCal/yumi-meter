@@ -4,7 +4,7 @@ import { mkdir, readFile, rename, writeFile } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createHash, randomUUID } from 'node:crypto';
-import { createProfiles, defaultConfigPath, normalizeEmail, withoutDuplicateDefaults } from './profiles.mjs';
+import { createProfiles, defaultConfigPath, normalizeEmail, normalizePlanDisplayName, withoutDuplicateDefaults } from './profiles.mjs';
 import { readCodex } from './codex.mjs';
 import { readClaude } from './claude.mjs';
 import { readApiSpend } from './api-spend.mjs';
@@ -28,6 +28,10 @@ export async function collectSnapshot(profiles, providers = readers) {
   const accounts = await Promise.all(profiles.map(async (profile, i) => {
     const base = { label: displayLabel(profile.label,'Account'), provider: profile.provider, plan: null, windows: [] };
     if (profile.planLabel) base.planLabel = displayLabel(profile.planLabel,'Workspace');
+    if (!profile.provider.endsWith('-api') && profile.planDisplayName) {
+      const name = normalizePlanDisplayName(profile.planDisplayName);
+      if (name) base.planDisplayName = name;
+    }
     if (profile.email) base.email = profile.email;
     let data;
     try { data = await providers[profile.provider](profile, { includeEmail: true }); }

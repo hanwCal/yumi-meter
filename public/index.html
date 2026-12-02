@@ -71,9 +71,9 @@
           <option value="openai-api">OpenAI API billing</option><option value="anthropic-api">Anthropic API billing</option></select></label>
         <label class="field" id="name-field">Account name<input id="account-name" required maxlength="80" placeholder="e.g. Personal or Work" autocomplete="off"></label>
         <label class="field" id="email-field" hidden>Provider email<input id="login-email" type="email" maxlength="254" placeholder="you@example.com" autocomplete="email" spellcheck="false"></label>
-        <label class="field" id="plan-field" hidden>Claude plan or workspace name <span class="optional">(optional)</span>
-          <input id="plan-label" maxlength="80" placeholder="e.g. Personal Max or Company Team" autocomplete="off">
-          <span class="hint">Give each workspace on this account its own name.</span></label>
+        <label class="field" id="plan-field" hidden>Claude workspace name <span class="optional">(optional)</span>
+          <input id="plan-label" maxlength="80" placeholder="e.g. Personal or Company" autocomplete="off">
+          <span class="hint">Identifies the workspace you select during sign-in.</span></label>
         <div id="cli-fields">
           <label class="field">Sign-in method<select id="home-mode"><option id="email-option" value="email">Sign in with an email address</option><option value="default">Use the default CLI profile</option><option value="other">Use a separate CLI directory</option></select></label>
           <label class="field" id="home-field" hidden>Configuration directory<input id="home" placeholder="~/.codex-work" autocomplete="off" spellcheck="false">
@@ -95,6 +95,22 @@
       <div class="dialog-foot">
         <button id="remove" class="text-button remove" type="button" hidden>Remove account</button>
         <div class="actions"><button class="button" type="button" id="cancel">Cancel</button><button id="save" class="button primary" type="submit">Add account</button></div>
+      </div>
+    </form>
+  </dialog>
+  <dialog id="plan-editor" aria-labelledby="plan-editor-title">
+    <form id="plan-name-form">
+      <div class="dialog-head"><h2 id="plan-editor-title">Rename plan</h2>
+        <button type="button" class="icon-button" id="plan-close" aria-label="Close plan settings"><svg class="icon"><use href="#icon-close"></use></svg></button></div>
+      <div class="dialog-main">
+        <p class="hint" id="plan-context"></p>
+        <label class="field">Plan display name<input id="plan-display-name" maxlength="80" autocomplete="off" aria-describedby="plan-reference"></label>
+        <p class="hint" id="plan-reference"></p>
+        <p id="plan-error" class="notice danger" role="alert" hidden></p>
+      </div>
+      <div class="dialog-foot">
+        <button id="plan-reset" class="help-action" type="button" hidden>Use original name</button>
+        <div class="actions"><button class="button" type="button" id="plan-cancel">Cancel</button><button id="plan-save" class="button primary" type="submit">Save name</button></div>
       </div>
     </form>
   </dialog>

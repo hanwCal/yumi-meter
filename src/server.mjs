@@ -85,6 +85,11 @@ export function createMeterServer({ demo = false, configPath = defaultConfigPath
         meter.refresh([account]);
         return json(res, 200, payload());
       }
+      const planTarget = path.match(/^\/api\/accounts\/([a-zA-Z0-9_-]+)\/plan-name$/);
+      if (req.method === 'PUT' && planTarget) {
+        profiles.renamePlan(planTarget[1], (await readBody(req))?.name);
+        return json(res, 200, payload());
+      }
       const target = path.match(/^\/api\/accounts\/([a-zA-Z0-9_-]+)\/observations$/);
       if (req.method === 'POST' && target) {
         const profile = profiles.list().find((p) => p.id === target[1]);

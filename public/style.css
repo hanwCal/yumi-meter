@@ -905,3 +905,5 @@ dialog:not([open]) {
 .capacity-row .used { font-size: 12px; }
 .capacity-row .api-note { margin-top: 2px; }
 .help-action { color: var(--green-dark); font-size: 12px; font-weight: 500; border: 0; background: transparent; padding: 5px 0 0; text-decoration: underline; text-underline-offset: 3px; }
+.provider-line .help-action { padding: 0; }
+.provider-line .plan-display-name { color: var(--ink); font-weight: 600; overflow-wrap: anywhere; }

@@ -6,6 +6,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { createMeterServer } from '../src/server.mjs';
+import { collectSnapshot } from '../src/console-sync.mjs';
+import { createProfiles } from '../src/profiles.mjs';
 
 async function startServer(t, options) {
   const server = createMeterServer(options);
@@ -103,6 +105,52 @@ test('ordinary API response headers appear on the matching billing profile', asy
   assert.ok(snapshots.filter((p) => p.id !== profile.id).every((p) => !p.observations?.length));
   await api.call('DELETE', '/api/accounts/' + profile.id, {});
   assert.equal((await api.call('POST', '/api/accounts/' + profile.id + '/observations', {})).status, 404);
+});
+
+test('plan rename and reset preserve the subscription tier, workspace and current quota through sync', async (t) => {
+  const dir = await mkdtemp(join(tmpdir(), 'yumi-plan-names-'));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  const configPath = join(dir, 'accounts.json');
+  const profiles = createProfiles(configPath, []);
+  const codex = profiles.upsert({ provider: 'codex', label: 'Work Codex' });
+  const claude = profiles.upsert({ provider: 'claude', label: 'Work Claude', planLabel: 'Studio' });
+  const billing = profiles.upsert({ provider: 'openai-api', label: 'Billing', keyEnv: 'TEST_ADMIN' });
+  const readers = Object.fromEntries(['codex', 'claude', 'openai-api'].map((provider) => [
+    provider, async () => ({ plan: provider === 'claude' ? 'max' : 'pro', windows: [{ label: 'Session', usedPercent: 17 }] }),
+  ]));
+  const api = await startServer(t, { configPath, readers });
+  const before = await api.usage();
+  const rename = (id, name) => api.call('PUT', '/api/accounts/' + id + '/plan-name', { name });
+  assert.ok((await rename(codex.id, ' 個人 / Work ')).ok);
+  const response = await rename(claude.id, 'Design & QA');
+  assert.ok(response.ok);
+  const updated = await response.json();
+  const row = updated.accounts.find((p) => p.id === claude.id);
+  assert.equal(row.planDisplayName, 'Design & QA');
+  assert.equal(row.planLabel, 'Studio');
+  assert.equal(row.plan, 'max');
+  const prior = before.accounts.find((p) => p.id === claude.id);
+  assert.equal(row.updatedAt, prior.updatedAt);
+  assert.deepEqual(row.windows, prior.windows);
+  for (const bad of [null, 'foo\u202e', 'foo\nbar', 'x'.repeat(81)]) assert.equal((await rename(codex.id, bad)).status, 400);
+  assert.equal((await rename(billing.id, 'Billing name')).status, 400);
+  // An ordinary profile edit or refreshed login does not inadvertently clear the independent display name.
+  profiles.upsert({ id: codex.id, provider: 'codex', label: 'Edited account' });
+  const hostedRows = async () => (await collectSnapshot(createProfiles(configPath).list(), readers)).accounts;
+  const hosted = await hostedRows();
+  assert.equal(hosted.find((p) => p.provider === 'codex').planDisplayName, '個人 / Work');
+  assert.equal(hosted.find((p) => p.provider === 'claude').planLabel, 'Studio');
+  assert.equal(hosted.find((p) => p.provider === 'claude').planDisplayName, 'Design & QA');
+  assert.ok(!Object.hasOwn(hosted.find((p) => p.provider === billing.provider), 'planDisplayName'));
+  await api.close();
+  const restarted = await startServer(t, { configPath, readers });
+  const persisted = (await restarted.usage()).accounts.find((p) => p.id === claude.id);
+  assert.equal(persisted.planDisplayName, 'Design & QA');
+  assert.ok((await restarted.call('PUT', '/api/accounts/' + claude.id + '/plan-name', { name: '' })).ok);
+  const reset = (await hostedRows()).find((p) => p.provider === 'claude');
+  assert.ok(!Object.hasOwn(reset, 'planDisplayName'));
+  assert.equal(reset.planLabel, 'Studio');
+  assert.equal(reset.plan, 'max');
 });
 
 test('profile edits persist and one unavailable provider preserves its last good reading', async (t) => {
