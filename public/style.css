@@ -493,8 +493,21 @@ h1 {
 .compact-identity strong { font-weight:500; }
 .compact-identity span { font-size:12px; font-weight:400; color:var(--muted); }
 .compact-missing, .compact-empty { color:var(--muted); }
+.compact-reset-clock { font-variant-numeric:tabular-nums; }
+.compact-reset-label {
+  display:block;
+  width:max-content;
+  max-width:12ch;
+  margin-left:auto;
+  color:var(--muted);
+  font-size:11px;
+  font-weight:400;
+  overflow-wrap:anywhere;
+}
 @media(max-width:520px) {
-  .compact-table th, .compact-table td { padding:7px 8px; }
+  .compact-table th, .compact-table td { padding:7px 6px; }
+  .compact-table thead th { white-space:normal; }
+  .compact-reset-label { max-width:9ch; }
   .compact-heading { padding:10px 8px; }
 }
 .provider-icon.claude {

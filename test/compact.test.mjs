@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { compactRows } from '../public/compact.js';
+import { countdown, nextWindowResets, upcomingResets } from '../public/reset-time.js';
 
 const now = Date.parse('2026-12-01T15:00:00Z');
 const future = new Date(now + 10_000).toISOString();
@@ -41,4 +42,20 @@ test('Claude siblings remain separate, family Fable is preferred and version-onl
     ['personal', 99, 20, 'My plan · Personal'], ['work', 95, null, 'My plan · Office'],
     ['other', null, null, ''], ['version', null, 7.5, ''],
   ]);
+});
+
+test('compact countdown uses the card’s earliest future window even without a session percentage', () => {
+  const profiles = [
+    account('codex', 'codex', [window('Codex · 7 days', 30, 'other')]),
+    account('claude', 'claude', [window('Weekly · Fable', 50, 'fable'), window('Session', 25, 'session', new Date(now + 3000).toISOString())]),
+    account('stale', 'claude', [window('Weekly', 50, 'other')], { status:'stale' }),
+    account('undated', 'codex', [window('Codex · 5 hours', 10, 'session', null)]),
+    account('billing', 'openai-api', [], { observations: [{ model:'model', dimension:'Requests', observedAt:new Date(now).toISOString(), resetAt:future }] }),
+  ];
+  const upcoming = (time) => nextWindowResets(upcomingResets(profiles, time));
+  assert.deepEqual([...upcoming(now)].map(([id, event]) => [id, event.label]), [['claude', 'Session'], ['codex', 'Codex · 7 days']]);
+  assert.equal(compactRows(profiles, 'codex', now).find((row) => row.account.id === 'codex').session, null);
+  assert.equal(countdown(upcoming(now).get('claude').at, now + 1000), '00:00:02');
+  assert.equal(upcoming(now + 3000).get('claude').label, 'Weekly · Fable');
+  assert.equal(upcoming(now + 10_000).size, 0);
 });

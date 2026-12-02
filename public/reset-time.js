@@ -20,6 +20,14 @@ export function upcomingResets(accounts, now) {
   return events.sort((a, b) => a.at - b.at);
 }
 
+export function nextWindowResets(events) {
+  const byAccount = new Map();
+  for (const event of events) {
+    if (event.kind === 'window' && !byAccount.has(event.account.id)) byAccount.set(event.account.id, event);
+  }
+  return byAccount;
+}
+
 export function countdown(at, now) {
   const seconds = Math.max(0, Math.ceil((at - now) / 1000));
   const days = Math.floor(seconds / 86400);

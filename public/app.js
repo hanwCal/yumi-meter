@@ -1,4 +1,4 @@
-import { countdown, upcomingResets } from './reset-time.js';
+import { countdown, nextWindowResets, upcomingResets } from './reset-time.js';
 import { compactRows } from './compact.js';
 
 const byId = (id) => document.getElementById(id);
@@ -157,10 +157,9 @@ function renderResetSchedule(now) {
   byId('reset-detail').textContent = next ? [resetIdentity(next.account), next.label, localDateTime.format(next.at)].join(' · ') : 'No upcoming reset reported';
   byId('reset-dial').replaceChildren(clock(next?.at ?? null));
   byId('reset-dial').classList.toggle('unavailable', !next);
-  const nextPerPlan = new Map();
+  const nextPerPlan = nextWindowResets(resetEvents);
   const rows = [];
   for (const event of resetEvents) {
-    if (event.kind === 'window' && !nextPerPlan.has(event.account.id)) nextPerPlan.set(event.account.id, event);
     const row = node('li', 'timeline-event');
     const date = node('time', 'event-time');
     date.dateTime = new Date(event.at).toISOString();
@@ -183,6 +182,7 @@ function renderResetSchedule(now) {
     detail.textContent = event ? event.label + ' · ' + localDateTime.format(event.at)
       : !available || account.status !== 'ready' ? 'Awaiting a fresh reading' : 'No upcoming reset reported';
   }
+  renderCompact(now, nextPerPlan);
 }
 
 function tickClocks() {
@@ -191,7 +191,6 @@ function tickClocks() {
     resetEvents = resetEvents.filter((event) => event.at > now);
     summary(visibleAccounts, now);
     renderResetSchedule(now);
-    renderCompact(now);
   }
   for (const element of document.querySelectorAll('.quota-row[data-expires]')) {
     const at = Number(element.dataset.expires);
@@ -208,7 +207,7 @@ function tickClocks() {
     row.remove();
     if (!section.querySelector('.capacity-row')) section.remove();
   }
-  const timers = document.querySelectorAll('#reset-value[data-countdown], #accounts:not([hidden]) [data-countdown], #reset-timeline:not([hidden]) [data-countdown]');
+  const timers = document.querySelectorAll('#reset-value[data-countdown], #accounts:not([hidden]) [data-countdown], #compact-accounts:not([hidden]) [data-countdown], #reset-timeline:not([hidden]) [data-countdown]');
   for (const timer of timers) {
     const text = countdown(Number(timer.dataset.countdown), now);
     if (text !== timer.textContent) timer.textContent = text;
@@ -432,7 +431,6 @@ function render() {
     .map((card) => card.querySelector('[data-edit]').dataset.edit));
   grid.replaceChildren(...accounts.map((account) => accountCard(account, now)));
   renderResetSchedule(now);
-  renderCompact(now);
   for (const card of grid.querySelectorAll('.account-card')) {
     const details = card.querySelector('details');
     if (details && openDetails.has(card.querySelector('[data-edit]').dataset.edit)) details.open = true;
@@ -447,7 +445,14 @@ function render() {
   if (previousRename) grid.querySelector('[data-rename="' + CSS.escape(previousRename) + '"]')?.focus();
 }
 
-function renderCompact(now) {
+function showMissing(cell, reason) {
+  const dash = node('span', 'compact-missing', '—');
+  dash.title = reason;
+  dash.setAttribute('aria-hidden', 'true');
+  cell.append(dash, node('span', 'sr-only', reason));
+}
+
+function renderCompact(now, nextPerPlan) {
   const panel = byId('compact-accounts');
   if (panel.hidden) return;
   const groups = [];
@@ -460,7 +465,7 @@ function renderCompact(now) {
     const table = node('table', 'compact-table');
     table.setAttribute('aria-label', brands[provider] + ' accounts');
     const headers = table.createTHead().insertRow();
-    const columns = provider === 'claude' ? ['Account / plan', 'Session left', 'Fable left'] : ['Account / plan', 'Session left'];
+    const columns = provider === 'claude' ? ['Account / plan', 'Session left', 'Fable left', 'Next reset'] : ['Account / plan', 'Session left', 'Next reset'];
     for (const title of columns) {
       const th = node('th', '', title);
       th.scope = 'col';
@@ -478,12 +483,18 @@ function renderCompact(now) {
         const cell = row.insertCell();
         if (left == null) {
           const reason = !available || account.status === 'stale' ? 'Stale reading' : 'Not reported';
-          const dash = node('span', 'compact-missing', '—');
-          dash.title = reason;
-          dash.setAttribute('aria-hidden', 'true');
-          cell.append(dash, node('span', 'sr-only', reason));
+          showMissing(cell, reason);
         } else cell.textContent = number.format(left) + '%';
       }
+      const reset = nextPerPlan.get(account.id);
+      const resetCell = row.insertCell();
+      if (reset) {
+        const timer = node('time', 'compact-reset-clock');
+        timer.dateTime = new Date(reset.at).toISOString();
+        timer.title = localDateTime.format(reset.at);
+        bindCountdown(timer, reset.at, now);
+        resetCell.append(timer, node('span', 'compact-reset-label', reset.label));
+      } else showMissing(resetCell, !available || account.status === 'stale' ? 'Stale reading' : 'No upcoming reset reported');
     }
     group.append(heading, table);
     groups.push(group);
