@@ -6,6 +6,7 @@ import {
 import { homedir } from 'node:os';
 import { dirname, isAbsolute, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { installMacLoginHandler, removeMacLoginHandler } from './install-mac-handler.mjs';
 
 const syncOnly = process.argv[3] === 'console';
 const label = syncOnly ? 'local.yumi-meter-console-sync' : 'local.yumi-meter';
@@ -30,7 +31,7 @@ function xml(value) {
     .replaceAll('"', '&quot;').replaceAll("'", '&apos;');
 }
 
-function renderPlist() {
+function serviceRuntime() {
   const dirs = (process.env.PATH ?? '').split(':').filter(isAbsolute);
   const defaults = ['/opt/homebrew/bin', '/usr/local/bin', join(homedir(), '.local', 'bin'), '/usr/bin', '/bin', '/usr/sbin', '/sbin'];
   // Homebrew's bin symlink survives patch upgrades, unlike its versioned Cellar path.
@@ -48,6 +49,10 @@ function renderPlist() {
       env[name] = dir;
     }
   }
+  return { node, env };
+}
+
+function renderPlist({ node, env } = serviceRuntime()) {
   const vars = Object.entries(env).map(([name, value]) => '    <key>' + name + '</key><string>' + xml(value) + '</string>');
   return [
     '<?xml version="1.0" encoding="UTF-8"?>',
@@ -84,13 +89,15 @@ function main(action) {
   const loaded = () => spawnSync('/bin/launchctl', ['print', target], { stdio: 'ignore' }).status === 0;
   const launch = (...args) => run('/bin/launchctl', args);
   if (action === 'remove') {
+    if (syncOnly) removeMacLoginHandler();
     if (loaded()) launch('bootout', target);
     rmSync(plist, { force: true });
     console.log('Removed ' + label + '.');
     return;
   }
 
-  const content = renderPlist();
+  const runtime = serviceRuntime();
+  const content = renderPlist(runtime);
   mkdirSync(agents, { recursive: true });
   mkdirSync(logs, { recursive: true, mode: 0o700 });
   const stage = mkdtempSync(join(agents, '.yumi-meter-'));
@@ -99,6 +106,7 @@ function main(action) {
   try {
     writeFileSync(candidate, content, { mode: 0o600, flag: 'wx' });
     run('/usr/bin/plutil', ['-lint', candidate]);
+    if (syncOnly) installMacLoginHandler(runtime.node, runtime.env);
     if (existsSync(plist)) copyFileSync(plist, backup, constants.COPYFILE_EXCL);
     const wasLoaded = loaded();
     if (wasLoaded) launch('bootout', target);
@@ -118,7 +126,7 @@ function main(action) {
   } finally {
     rmSync(stage, { recursive: true, force: true });
   }
-  console.log(syncOnly ? 'Installed the outbound Yumi Meter sync. It runs every five minutes.' : 'Installed ' + label + ' at http://127.0.0.1:' + (process.env.YUMI_METER_PORT || '47831'));
+  console.log(syncOnly ? 'Installed the Yumi Meter sign-in handler and outbound sync. Sync runs every five minutes.' : 'Installed ' + label + ' at http://127.0.0.1:' + (process.env.YUMI_METER_PORT || '47831'));
 }
 
 try { main(process.argv[2]); }

@@ -24,7 +24,7 @@ Run `npm run service:install` from the checkout you want to keep. The user Launc
 
 ## Connect accounts
 
-In **Add account**, choose a provider and a name such as Personal or Work. Use the pencil on a card to edit its setup.
+In **Add account**, choose Codex or Claude and enter the email you use with that provider. Open the sign-in on your connected Mac or copy the Terminal command. Finish in the provider's sign-in window. Meter verifies the address and keeps each login in its own profile. Use the pencil on a card to edit its setup. The existing CLI directory option lets you use a profile you already manage.
 
 | Account | Setup | Readings |
 | --- | --- | --- |
@@ -57,7 +57,7 @@ Account names, profile directories and key variable names are saved in `~/.confi
 
 ## Sync to the engineering console
 
-Yumi engineers assigned to the Dev Console can use the [hosted Meter](https://console.yumihealth.ai/tools/meter). It has a private view for each engineer. Your Mac uploads display aliases, measured percentages and reset times; API billing profiles also report their usage and costs. Provider credentials, project IDs, profile paths, and collector error text stay on the device.
+Yumi engineers assigned to the Dev Console can use the [hosted Meter](https://console.yumihealth.ai/tools/meter). It has a private view for each engineer. Your Mac uploads subscription sign-in emails when available, display aliases, measured percentages and reset times. API billing profiles also report their usage and costs. Provider credentials, project IDs, profile paths, and collector error text stay on the device.
 
 Open **Collector setup** in the console and copy the `npm run console:connect` command. This checks your Azure CLI sign-in against the engineer-only service and pins this device to the signed-in account. Then run:
 
@@ -66,22 +66,20 @@ npm run console:sync
 npm run console:install
 ```
 
-The macOS sync service wakes every five minutes and makes outbound HTTPS requests. It works without the local web server. To remove a previously installed local dashboard, run `npm run service:remove` after checking the first hosted reading. To remove background sync, run `npm run console:remove`.
+The macOS install registers the Yumi Meter sign-in helper for the **Add account** button and schedules outbound sync every five minutes. If you're updating an existing collector, pull the latest code and rerun `npm run console:install` once. It works without the local web server. To remove a previously installed local dashboard, run `npm run service:remove` after checking the first hosted reading. To remove background sync, run `npm run console:remove`.
 
 ### Multiple accounts and Claude plans
 
-Each CLI profile uses the specific subscription or workspace selected at sign-in. To see two Claude plans under one account, sign in to the appropriate workspace in **each** profile, then register each with the same account alias and a different plan alias:
+From **Accounts**, choose **Add account** for each provider email you want to monitor. The addresses can belong to different people or organizations you have permission to access, and can differ from your Console login. For another Claude workspace on the same email, choose **Add plan**, enter a name such as Personal or Team, and select that workspace during provider sign-in. You can also run the following from the collector checkout:
 
 ```sh
-mkdir -p "$HOME/.claude-personal" "$HOME/.claude-company"
-CLAUDE_CONFIG_DIR="$HOME/.claude-personal" claude auth login
-CLAUDE_CONFIG_DIR="$HOME/.claude-company" claude auth login
-npm run profile:add -- --provider claude --account Studio --plan Personal --home "$HOME/.claude-personal"
-npm run profile:add -- --provider claude --account Studio --plan Company --home "$HOME/.claude-company"
-npm run console:sync
+npm run account:login -- --provider codex --email personal@example.com
+npm run account:login -- --provider codex --email engineer@work.example
+npm run account:login -- --provider claude --email engineer@work.example --plan Personal
+npm run account:login -- --provider claude --email engineer@work.example --plan Team
 ```
 
-Use a different account alias for another login. Meter shows the reported plan type and tracks every plan's windows independently, including when two workspaces both report the same plan type. For Codex, use distinct account aliases and separate `CODEX_HOME` directories. Use `npm run profile:list` to see the local IDs. To edit a profile, pass its existing `--id` to `profile:add` with the updated settings. Remove one plan with `npm run profile:remove -- --id ID`, then sync to update the hosted view. For API billing use `--provider openai-api` or `anthropic-api`, `--account` and `--key-env`. The interactive local account editor also supports the Claude plan alias.
+Successful sign-in triggers a sync on a connected device. Meter shows each workspace's reported plan type and quota windows, including when two workspaces have the same tier. Use `npm run profile:list` to see the local IDs. For a CLI directory you already manage, use `profile:add` with `--provider`, `--account`, `--home` and an optional Claude `--plan`. To edit a profile, pass its existing `--id`. Remove one plan with `npm run profile:remove -- --id ID`, then sync to update the hosted view. For API billing use `--provider openai-api` or `anthropic-api`, `--account` and `--key-env`.
 
 ## Local HTTP API
 

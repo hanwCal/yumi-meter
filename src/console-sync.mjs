@@ -3,8 +3,8 @@ import { promisify, parseArgs } from 'node:util';
 import { mkdir, readFile, rename, writeFile } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { randomUUID } from 'node:crypto';
-import { createProfiles, defaultConfigPath } from './profiles.mjs';
+import { createHash, randomUUID } from 'node:crypto';
+import { createProfiles, defaultConfigPath, normalizeEmail, withoutDuplicateDefaults } from './profiles.mjs';
 import { readCodex } from './codex.mjs';
 import { readClaude } from './claude.mjs';
 import { readApiSpend } from './api-spend.mjs';
@@ -14,16 +14,38 @@ const uuid = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 const execute = promisify(execFile);
 const readers = { codex: readCodex, claude: readClaude, 'openai-api': readApiSpend, 'anthropic-api': readApiSpend };
 
+function displayLabel(value, kind) {
+  if (typeof value === 'string' && value.length <= 80 && value === value.trim() &&
+      /^[\p{L}\p{N}][\p{L}\p{N}\p{M} ._·()+%-]*$/u.test(value) && !/^(?:sk-|gh[pousr]_|github_pat_|eyJ)/i.test(value)) return value;
+  return kind + ' ' + createHash('sha256').update(String(value)).digest('hex').slice(0, 10);
+}
+
 // Only these display fields are allowed to leave the device. Provider responses,
 // login paths, key-variable names and error messages are deliberately excluded.
 export async function collectSnapshot(profiles, providers = readers) {
   const observedAt = new Date().toISOString();
-  const accounts = await Promise.all(profiles.map(async (profile) => {
-    const base = { label: profile.label, provider: profile.provider, plan: null, windows: [] };
-    if (profile.planLabel) base.planLabel = profile.planLabel;
+  const identities = profiles.map((p) => ({ ...p }));
+  const accounts = await Promise.all(profiles.map(async (profile, i) => {
+    const base = { label: displayLabel(profile.label,'Account'), provider: profile.provider, plan: null, windows: [] };
+    if (profile.planLabel) base.planLabel = displayLabel(profile.planLabel,'Workspace');
+    if (profile.email) base.email = profile.email;
     let data;
-    try { data = await providers[profile.provider](profile); }
-    catch { return { ...base, status: 'unavailable', updatedAt: null }; }
+    try { data = await providers[profile.provider](profile, { includeEmail: true }); }
+    catch {
+      if (!profile.home && !profile.email && !profile.provider.endsWith('-api')) {
+        const identity = await providers[profile.provider](profile, { identityOnly: true }).catch(() => null);
+        const email = normalizeEmail(identity?.email);
+        if (email) base.email = email;
+        if (profile.provider === 'claude' && identity?.workspaceId) identities[i].workspaceId = identity.workspaceId;
+      }
+      return { ...base, status: 'unavailable', updatedAt: null };
+    }
+    if (!profile.provider.endsWith('-api')) {
+      const actualEmail = normalizeEmail(data.email);
+      if (profile.email && profile.email !== actualEmail) return { ...base, status: 'unavailable', updatedAt: null };
+      if (actualEmail) base.email = actualEmail;
+      if (profile.provider === 'claude' && data.workspaceId) identities[i].workspaceId = data.workspaceId;
+    }
     const row = { ...base, plan: data.plan, status: 'ready', updatedAt: new Date().toISOString(),
       windows: (data.windows || []).map(({label, usedPercent, resetAt}) => ({label, usedPercent, resetAt})) };
     if (profile.provider.endsWith('-api')) {
@@ -46,7 +68,7 @@ export async function collectSnapshot(profiles, providers = readers) {
     }
     return row;
   }));
-  return { observedAt, accounts };
+  return { observedAt, accounts: withoutDuplicateDefaults(accounts, identities) };
 }
 
 async function credential(tenant, client, subscription) {

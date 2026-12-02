@@ -67,17 +67,18 @@
       <div class="dialog-head"><h2 id="editor-title">Add account</h2>
         <button type="button" class="icon-button" id="close" aria-label="Close account settings"><svg class="icon"><use href="#icon-close"></use></svg></button></div>
       <div class="dialog-main">
-        <label class="field">Account name<input id="account-name" required maxlength="80" placeholder="e.g. Personal or Work" autocomplete="off"></label>
         <label class="field">Provider<select id="account-provider"><option value="codex">Codex subscription</option><option value="claude">Claude subscription</option>
           <option value="openai-api">OpenAI API billing</option><option value="anthropic-api">Anthropic API billing</option></select></label>
+        <label class="field" id="name-field">Account name<input id="account-name" required maxlength="80" placeholder="e.g. Personal or Work" autocomplete="off"></label>
+        <label class="field" id="email-field" hidden>Provider email<input id="login-email" type="email" maxlength="254" placeholder="you@example.com" autocomplete="email" spellcheck="false"></label>
         <label class="field" id="plan-field" hidden>Claude plan or workspace name <span class="optional">(optional)</span>
           <input id="plan-label" maxlength="80" placeholder="e.g. Personal Max or Company Team" autocomplete="off">
-          <span class="hint">Use the same account name and a separate sign-in directory for each workspace you own.</span></label>
+          <span class="hint">Give each workspace on this account its own name.</span></label>
         <div id="cli-fields">
-          <label class="field">CLI sign-in<select id="home-mode"><option value="default">Default sign-in on this computer</option><option value="other">Separate account directory</option></select></label>
+          <label class="field">Sign-in method<select id="home-mode"><option id="email-option" value="email">Sign in with an email address</option><option value="default">Use the default CLI profile</option><option value="other">Use a separate CLI directory</option></select></label>
           <label class="field" id="home-field" hidden>Configuration directory<input id="home" placeholder="~/.codex-work" autocomplete="off" spellcheck="false">
             <span class="hint">Use an absolute path or start with ~/. Give each additional login its own directory.</span></label>
-          <div class="instructions"><h3>Sign in once in your terminal</h3><div class="command"><code id="login-command"></code>
+          <div class="instructions"><h3 id="command-heading">Sign in once in your terminal</h3><div class="command"><code id="login-command"></code>
             <button class="icon-button" id="copy" type="button" aria-label="Copy sign-in command"><svg class="icon"><use href="#icon-copy"></use></svg></button></div>
             <span class="hint" id="login-hint"></span></div>
         </div>

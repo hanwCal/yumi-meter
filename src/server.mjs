@@ -46,7 +46,8 @@ async function readBody(req) {
 
 export function createMeterServer({ demo = false, configPath = defaultConfigPath(), readers } = {}) {
   const profiles = demo ? createProfiles(null, demoProfiles) : createProfiles(configPath);
-  const live = { codex: readCodex, claude: readClaude, 'openai-api': readApiSpend, 'anthropic-api': readApiSpend };
+  const live = { codex: (p) => readCodex(p, { includeEmail: true }),
+    claude: (p) => readClaude(p, { includeEmail: true }), 'openai-api': readApiSpend, 'anthropic-api': readApiSpend };
   const meter = createMonitor(profiles, readers || (demo ? Object.fromEntries(Object.keys(live).map((k) => [k, readDemo])) : live));
   const seen = createObservations();
   const payload = () => {

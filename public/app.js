@@ -112,11 +112,11 @@ function summary(accounts, now) {
   }
   const remaining = tightest ? 100 - tightest.window.usedPercent : null;
   byId('quota-value').textContent = tightest ? number.format(remaining) + '%' : '—';
-  byId('quota-detail').textContent = tightest ? [tightest.account.label, tightest.account.planLabel, tightest.window.label].filter(Boolean).join(' · ') : 'No current quota reading';
+  byId('quota-detail').textContent = tightest ? [tightest.account.email || tightest.account.label, tightest.account.planLabel, tightest.window.label].filter(Boolean).join(' · ') : 'No current quota reading';
   byId('quota-dial').replaceChildren(gauge(remaining));
   byId('quota-dial').classList.toggle('unavailable', !tightest);
   byId('reset-value').textContent = next ? interval(next.reset - now) : '—';
-  byId('reset-detail').textContent = next ? [next.account.label, next.account.planLabel, next.window.label].filter(Boolean).join(' · ') + ' · ' + localDateTime.format(next.reset) : 'No upcoming reset reported';
+  byId('reset-detail').textContent = next ? [next.account.email || next.account.label, next.account.planLabel, next.window.label].filter(Boolean).join(' · ') + ' · ' + localDateTime.format(next.reset) : 'No upcoming reset reported';
   byId('reset-dial').replaceChildren(clock(next?.reset ?? null));
   byId('reset-dial').classList.toggle('unavailable', !next);
 }
@@ -239,7 +239,7 @@ function accountCard(account, now) {
   const brandIcon = node('span', 'provider-icon ' + (api ? 'api' : account.provider));
   brandIcon.append(icon(api ? 'api' : account.provider));
   const id = node('div', 'account-id');
-  id.append(node('h3', '', account.label));
+  id.append(node('h3', '', account.email || account.label));
   const provider = node('div', 'provider-line');
   provider.append(node('span', '', brands[account.provider]));
   if (account.planLabel) provider.append(node('span', '', account.planLabel));
@@ -249,7 +249,7 @@ function accountCard(account, now) {
   id.append(provider);
   const edit = button(null, 'icon-button edit-account', () => openEditor(account));
   edit.dataset.edit = account.id;
-  edit.title = 'Edit ' + account.label;
+  edit.title = 'Edit ' + (account.email || account.label);
   edit.setAttribute('aria-label', edit.title);
   edit.append(icon('edit'));
   head.append(brandIcon, id, edit);
@@ -370,6 +370,16 @@ function syncFields() {
   const provider = byId('account-provider').value;
   const api = provider.endsWith('-api');
   const other = byId('home-mode').value === 'other';
+  const signIn = !api && !editingId && !snapshot.demo && byId('home-mode').value === 'email';
+  const emailInput = byId('login-email');
+  byId('email-option').disabled = Boolean(editingId) || snapshot.demo;
+  byId('email-field').hidden = !signIn;
+  emailInput.disabled = !signIn;
+  emailInput.required = signIn;
+  byId('name-field').hidden = signIn;
+  byId('account-name').disabled = signIn;
+  byId('command-heading').textContent = signIn ? 'Sign in from Terminal' : 'Sign in once in your terminal';
+  byId('save').textContent = signIn ? 'Open ' + brands[provider] + ' sign-in' : editingId ? 'Save changes' : 'Add account';
   byId('plan-field').hidden = provider !== 'claude';
   byId('plan-label').disabled = provider !== 'claude';
   byId('cli-fields').hidden = api;
@@ -390,6 +400,15 @@ function syncFields() {
   const home = byId('home').value.trim();
   const target = home || placeholder;
   const quote = (value) => "'" + value.replaceAll("'", "'\\''") + "'";
+  if (signIn) {
+    const email = emailInput.value.trim();
+    const plan = provider === 'claude' ? byId('plan-label').value.trim() : '';
+    byId('login-command').textContent = 'npm run account:login -- --provider ' + provider + ' --email ' +
+      quote(email || 'you@example.com') + (plan ? ' --plan ' + quote(plan) : '');
+    byId('copy').disabled = !emailInput.validity.valid;
+    byId('login-hint').textContent = 'Open sign-in on your connected Mac, or run this command in your Yumi Meter checkout. Each email is tracked separately.';
+    return;
+  }
   const path = target.startsWith('~/') ? '"$HOME"/' + quote(target.slice(2)) : quote(target);
   byId('login-command').textContent = other ? 'mkdir -p ' + path + ' && ' + variable + '=' + path + ' ' + cli : cli;
   byId('copy').disabled = other && !home;
@@ -408,7 +427,7 @@ function openEditor(account = null) {
   byId('plan-label').value = account?.planLabel || '';
   byId('account-provider').value = account?.provider || (byId('providers').value === 'all' ? 'codex' : byId('providers').value);
   const hasDefault = snapshot.accounts.some((item) => item.provider === byId('account-provider').value && !item.home);
-  byId('home-mode').value = account ? (account.home ? 'other' : 'default') : (hasDefault ? 'other' : 'default');
+  byId('home-mode').value = account ? (account.home ? 'other' : 'default') : snapshot.demo ? (hasDefault ? 'other' : 'default') : 'email';
   byId('home').value = account?.home || '';
   byId('key-env').value = account?.keyEnv || '';
   byId('project-id').value = account?.projectId || '';
@@ -418,7 +437,7 @@ function openEditor(account = null) {
   displayError('remove-note', '');
   syncFields();
   byId('editor').showModal();
-  byId('account-name').focus();
+  (byId('login-email').disabled ? byId('account-name') : byId('login-email')).focus();
 }
 
 async function mutate(path, method, body, insideEditor) {
@@ -448,12 +467,14 @@ byId('add').addEventListener('click', () => openEditor());
 byId('account-provider').addEventListener('change', () => {
   if (!editingId) {
     const hasDefault = snapshot.accounts.some((item) => item.provider === byId('account-provider').value && !item.home);
-    byId('home-mode').value = hasDefault ? 'other' : 'default';
+    byId('home-mode').value = snapshot.demo ? (hasDefault ? 'other' : 'default') : 'email';
   }
   syncFields();
 });
 byId('home-mode').addEventListener('change', syncFields);
 byId('home').addEventListener('input', syncFields);
+byId('login-email').addEventListener('input', syncFields);
+byId('plan-label').addEventListener('input', syncFields);
 for (const id of ['cancel','close']) byId(id).addEventListener('click', () => byId('editor').close());
 byId('editor').addEventListener('cancel', (event) => { if (saving) event.preventDefault(); });
 byId('copy').addEventListener('click', async () => {
@@ -468,6 +489,15 @@ byId('account-form').addEventListener('submit', (event) => {
   const provider = byId('account-provider').value;
   const body = { label, provider };
   if (provider === 'claude' && byId('plan-label').value.trim()) body.planLabel = byId('plan-label').value.trim();
+  if (!byId('login-email').disabled) {
+    const link = new URL('yumimeter://login');
+    link.searchParams.set('provider', provider);
+    link.searchParams.set('email', byId('login-email').value.trim());
+    if (body.planLabel) link.searchParams.set('plan', body.planLabel);
+    window.location.href = link.href;
+    byId('login-hint').textContent = 'Finish signing in with your provider, then refresh Meter. If the Mac app did not open, use the Terminal command above.';
+    return;
+  }
   if (!label) return displayError('form-error', 'Enter an account name.');
   if (editingId) body.id = editingId;
   if (provider.endsWith('-api')) {

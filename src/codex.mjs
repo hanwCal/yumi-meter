@@ -2,6 +2,7 @@ import { spawn } from 'node:child_process';
 import { stat } from 'node:fs/promises';
 import { isAbsolute } from 'node:path';
 import { createInterface } from 'node:readline';
+import { normalizeEmail } from './profiles.mjs';
 
 function durationLabel(minutes, slot) {
   if (minutes === null) return slot === 'primary' ? 'Primary' : 'Secondary';
@@ -60,7 +61,7 @@ function normalize(account, limits) {
 }
 
 // Use the CLI's managed sign-in and its read-only account methods over local stdio.
-export async function readCodex(profile, { timeoutMs = 15_000 } = {}) {
+export async function readCodex(profile, { timeoutMs = 15_000, identityOnly = false, includeEmail = false } = {}) {
   const env = { ...process.env };
   if (profile.home != null) {
     if (!isAbsolute(profile.home) || !(await stat(profile.home).catch(() => null))?.isDirectory()) {
@@ -104,10 +105,24 @@ export async function readCodex(profile, { timeoutMs = 15_000 } = {}) {
               : 'Sign in to Codex with ChatGPT for this profile.'));
             return;
           }
+          const email = normalizeEmail(account.email);
+          if (profile.email && email !== profile.email) {
+            reject(new Error('The Codex subscription sign-in no longer matches this email.'));
+            return;
+          }
+          if (identityOnly) {
+            resolve({ email, plan: account.planType ?? null });
+            return;
+          }
           expectedId = 3;
           send({ id: 3, method: 'account/rateLimits/read' });
         } else {
-          try { resolve(normalize(account, message.result)); } catch (error) { reject(error); }
+          try {
+            const result = normalize(account, message.result);
+            const email = normalizeEmail(account.email);
+            if (includeEmail && email) result.email = email;
+            resolve(result);
+          } catch (error) { reject(error); }
         }
       });
       send({

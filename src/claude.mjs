@@ -1,6 +1,7 @@
 import { execFile } from 'node:child_process';
 import { stat } from 'node:fs/promises';
 import { isAbsolute } from 'node:path';
+import { normalizeEmail } from './profiles.mjs';
 
 function runClaude(args, env, timeoutMs, allowSignedOut = false) {
   return new Promise((resolve, reject) => {
@@ -70,7 +71,7 @@ function usageSnapshot(stream, plan) {
   return { plan, windows, credits: creditSummary(report.rate_limits.extra_usage) };
 }
 
-export async function readClaude(profile, { timeoutMs = 20_000 } = {}) {
+export async function claudeEnvironment(profile) {
   const env = { ...process.env, CLAUDE_CODE_SAFE_MODE: '1' };
   if (profile.home != null) {
     if (!isAbsolute(profile.home) || !(await stat(profile.home).catch(() => null))?.isDirectory()) {
@@ -85,6 +86,11 @@ export async function readClaude(profile, { timeoutMs = 20_000 } = {}) {
     'CLAUDE_CODE_USE_BEDROCK', 'CLAUDE_CODE_USE_VERTEX', 'CLAUDE_CODE_USE_FOUNDRY',
   ]) delete env[key];
 
+  return env;
+}
+
+export async function readClaude(profile, { timeoutMs = 20_000, identityOnly = false, includeEmail = false } = {}) {
+  const env = await claudeEnvironment(profile);
   const statusOutput = await runClaude(['auth', 'status'], env, timeoutMs, true);
   let auth;
   try { auth = JSON.parse(statusOutput); } catch { throw new Error('Claude returned an unreadable login status.'); }
@@ -92,9 +98,19 @@ export async function readClaude(profile, { timeoutMs = 20_000 } = {}) {
   if (auth.authMethod !== 'claude.ai' && auth.authMethod !== 'oauth_token') {
     throw new Error('This Claude login uses a different billing provider.');
   }
+  const email = normalizeEmail(auth.email);
+  const plan = typeof auth.subscriptionType === 'string' ? auth.subscriptionType : null;
+  if (profile.email && email !== profile.email) throw new Error('The Claude subscription sign-in no longer matches this email.');
+  const workspaceId = typeof auth.orgId === 'string' && /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(auth.orgId)
+    ? auth.orgId.toLowerCase() : undefined;
+  if (profile.workspaceId && workspaceId !== profile.workspaceId) throw new Error('The Claude sign-in no longer matches this workspace.');
+  if (identityOnly) return { email, plan, workspaceId };
   const stream = await runClaude([
     '-p', '--safe-mode', '--strict-mcp-config', '--no-session-persistence', '--tools', '',
     '--verbose', '--output-format', 'stream-json', '--', '/usage',
   ], env, timeoutMs);
-  return usageSnapshot(stream, typeof auth.subscriptionType === 'string' ? auth.subscriptionType : null);
+  const result = usageSnapshot(stream, plan);
+  if (includeEmail && email) result.email = email;
+  if (includeEmail && workspaceId) result.workspaceId = workspaceId;
+  return result;
 }
