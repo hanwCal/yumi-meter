@@ -131,7 +131,7 @@ async function request(path, token, body) {
   } catch { throw new Error('Could not reach the Dev Console over HTTPS.'); }
   if (!response.ok) {
     const guidance = [302, 401, 403].includes(response.status) ? ' Check your engineer assignment and sign-in.'
-      : response.status === 400 ? ' Check account aliases and plan names. Use display labels without emails, paths, or secrets.'
+      : response.status === 400 ? ' Check the subscription email, account alias, and plan name in your local profiles.'
       : response.status === 409 ? ' A more recent snapshot was already received.' : '';
     throw new Error('Console returned HTTP ' + response.status + '.' + guidance);
   }
