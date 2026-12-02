@@ -49,11 +49,36 @@ export async function collectSnapshot(profiles, providers = readers) {
   return { observedAt, accounts };
 }
 
-async function credential(tenant, client) {
+async function credential(tenant, client, subscription) {
   if (!uuid.test(tenant) || !uuid.test(client)) throw new Error('Use the tenant and client IDs shown on the Console Meter page.');
+  let subscriptionId;
+  if (subscription) {
+    try {
+      const {stdout} = await execute('az', ['account', 'show', '--subscription', subscription,
+        '--query', '{id:id,tenant:tenantId}', '-o', 'json', '--only-show-errors'], {timeout:15_000});
+      const sub = JSON.parse(stdout);
+      if (sub.tenant.toLowerCase() === tenant.toLowerCase() && uuid.test(sub.id)) subscriptionId = sub.id;
+    } catch { /* The user may have removed this subscription from Azure CLI. */ }
+    if (!subscriptionId) throw new Error('The selected Azure subscription must belong to the Console tenant.');
+  } else {
+    // On a multi-tenant workstation Azure CLI can select the active tenant's
+    // user even when --tenant is passed. Pick a configured subscription only
+    // when all matches name the same CLI user; otherwise require a choice.
+    try {
+      const {stdout} = await execute('az', ['account','list','--query',
+        '[].{id:id,tenant:tenantId,user:user.name,state:state}', '-o', 'json', '--only-show-errors'], {timeout:15_000});
+      const matches = JSON.parse(stdout).filter((s) => s.state === 'Enabled' && s.tenant?.toLowerCase() === tenant.toLowerCase() && uuid.test(s.id));
+      if (new Set(matches.map(s => s.user)).size > 1) throw new Error('MULTIPLE_USERS');
+      subscriptionId = matches[0]?.id;
+    } catch (error) {
+      if (error.message === 'MULTIPLE_USERS') throw new Error('Multiple Azure CLI users match this tenant. Connect with --subscription and your subscription ID.');
+      // Engineers without an Azure subscription can still sign into the tenant.
+    }
+  }
+  const selection = subscriptionId ? ['--subscription', subscriptionId] : ['--tenant', tenant];
   let stdout;
   try {
-    ({stdout} = await execute('az', ['account', 'get-access-token', '--tenant', tenant,
+    ({stdout} = await execute('az', ['account', 'get-access-token', ...selection,
       '--scope', 'api://' + client + '/Meter.Sync', '--query', 'accessToken', '-o', 'tsv',
       '--only-show-errors'], { timeout: 25_000, maxBuffer: 128_000 }));
   } catch {
@@ -70,7 +95,7 @@ async function credential(tenant, client) {
       !String(claims.scp || '').split(' ').includes('Meter.Sync')) {
     throw new Error('Azure CLI returned a token for a different tenant, audience, or scope.');
   }
-  return {token, owner: claims.oid.toLowerCase()};
+  return {token, owner: claims.oid.toLowerCase(), subscriptionId};
 }
 
 async function request(path, token, body) {
@@ -107,9 +132,9 @@ async function run(action, args) {
     return;
   }
   if (action === 'connect') {
-    const {values} = parseArgs({args, options: { tenant: {type:'string'}, client: {type:'string'} }});
+    const {values} = parseArgs({args, options: { tenant: {type:'string'}, client: {type:'string'}, subscription: {type:'string'} }});
     const {tenant, client} = values;
-    const {token, owner} = await credential(tenant, client);
+    const {token, owner, subscriptionId} = await credential(tenant, client, values.subscription);
     const response = await request('/api/meter/connection', token);
     const info = await response.json();
     if (info?.tenantId?.toLowerCase() !== tenant.toLowerCase() || info?.clientId?.toLowerCase() !== client.toLowerCase()) {
@@ -117,7 +142,7 @@ async function run(action, args) {
     }
     await mkdir(parent, {recursive:true, mode:0o700});
     const tmp = connectionFile + '.' + randomUUID() + '.tmp';
-    await writeFile(tmp, JSON.stringify({tenant, client, owner}) + '\n', {mode:0o600, flag:'wx'});
+    await writeFile(tmp, JSON.stringify({tenant, client, owner, subscriptionId}) + '\n', {mode:0o600, flag:'wx'});
     await rename(tmp, connectionFile);
     console.log('Connected this device to your engineering account.');
     return;
@@ -126,7 +151,7 @@ async function run(action, args) {
   let config;
   try { config = JSON.parse(await readFile(connectionFile, 'utf8')); }
   catch { throw new Error('Connect this Mac first using the command on the Console Meter page.'); }
-  const {token, owner} = await credential(config.tenant, config.client);
+  const {token, owner} = await credential(config.tenant, config.client, config.subscriptionId);
   if (config.owner !== owner) throw new Error('The Azure CLI user changed. Reconnect explicitly before sharing readings.');
   try { process.loadEnvFile(join(parent, 'keys.env')); } catch (e) { if (e.code !== 'ENOENT') throw new Error('Could not load private API key settings.'); }
   const snapshot = await collectSnapshot(createProfiles(configPath).list());
