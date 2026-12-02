@@ -32,3 +32,18 @@ test('only display fields from an API account are shared', async () => {
   assert.deepEqual(snapshot.accounts[0].apiUsage,{inputTokens:1,outputTokens:2,requests:3});
   assert.doesNotMatch(JSON.stringify(snapshot),/secret|HIDDEN_KEY/);
 });
+
+test('sync preserves only provider-appropriate quota roles and supports untyped windows', async () => {
+  const readers = {};
+  const profiles = ['claude','codex','openai-api'].map((provider)=>{
+    readers[provider]=async()=>({plan:null,windows:['session','fable','other','private',undefined]
+      .map((role)=>({label:'Quota',role,resetAt:null,usedPercent:0}))});
+    return {provider,label:'Fixture'};
+  });
+  const {accounts}=await collectSnapshot(profiles,readers);
+  assert.deepEqual(accounts.map((account)=>account.windows.map((w)=>w.role)),[
+    ['session','fable','other',undefined,undefined],
+    ['session',undefined,'other',undefined,undefined],
+    [undefined,undefined,undefined,undefined,undefined],
+  ]);
+});

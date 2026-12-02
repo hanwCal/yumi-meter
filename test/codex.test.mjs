@@ -70,9 +70,9 @@ test('reads distinct buckets and emits only quota fields', async () => {
     },
   } }));
   assert.deepEqual(measurement, { plan: 'plus', credits: '12.25', windows: [
-    { id: 'codex/primary', label: 'Codex · 5 hours', usedPercent: 0, minutes: 300,
+    { id: 'codex/primary', label: 'Codex · 5 hours', role: 'session', usedPercent: 0, minutes: 300,
       resetAt: new Date(1730947200 * 1000).toISOString() },
-    { id: 'another/secondary', label: 'Other model · 7 days', usedPercent: 88,
+    { id: 'another/secondary', label: 'Other model · 7 days', role: 'other', usedPercent: 88,
       minutes: 10080, resetAt: null },
   ] });
 });
@@ -85,8 +85,16 @@ test('accepts the older single-bucket response with sparse metadata', async () =
     },
   }));
   assert.deepEqual(result, { plan: 'pro', credits: 'Unlimited', windows: [
-    { id: 'codex/primary', label: 'Codex · Primary', usedPercent: 100, resetAt: null, minutes: null },
+    { id: 'codex/primary', label: 'Codex · Primary', role: 'other', usedPercent: 100, resetAt: null, minutes: null },
   ] });
+});
+
+test('weekly-only general quotas and model-specific primaries never become session percentages', async () => {
+  const result = await readCodex(await profile('weekly-only', { limits: { rateLimitsByLimitId: {
+    spark: { limitName: 'Codex', primary: { usedPercent: 50, windowDurationMins: 300 } },
+    codex: { primary: { usedPercent: 0, windowDurationMins: 10080 } },
+  } } }));
+  assert.deepEqual(result.windows.map((window) => window.role), ['other', 'other']);
 });
 
 test('reports missing subscription login and sanitizes provider errors', async () => {
@@ -102,7 +110,7 @@ test('includes an individual spend limit when it is the only quota', async () =>
     individualLimit: { limit: '100', used: '6.5', remainingPercent: 93.5, resetsAt: 1730947200 },
   } } }));
   assert.deepEqual(meter.windows, [{
-    id: 'codex/individual', label: 'Codex · Individual spend limit', usedPercent: 6.5,
+    id: 'codex/individual', label: 'Codex · Individual spend limit', role: 'other', usedPercent: 6.5,
     minutes: null, resetAt: new Date(1730947200 * 1000).toISOString(),
   }]);
 });

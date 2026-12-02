@@ -41,6 +41,9 @@ function normalize(account, limits) {
       windows.push({
         id: `${id}/${slot}`,
         label: `${bucketLabel} · ${durationLabel(minutes, slot)}`,
+        // A primary can itself be weekly, model-specific or durationless.
+        role: id === 'codex' && (!bucket.limitId || bucket.limitId === id) &&
+          slot === 'primary' && minutes === 300 ? 'session' : 'other',
         usedPercent: window.usedPercent,
         resetAt: resetTime(window.resetsAt),
         minutes,
@@ -51,6 +54,7 @@ function normalize(account, limits) {
       windows.push({
         id: `${id}/individual`,
         label: `${bucketLabel} · Individual spend limit`,
+        role: 'other',
         usedPercent: 100 - individual.remainingPercent,
         resetAt: resetTime(individual.resetsAt),
         minutes: null,

@@ -16,7 +16,12 @@ const staticFiles = new Map([
   ['/style.css', ['style.css', 'text/css; charset=utf-8']],
   ['/app.js', ['app.js', 'text/javascript; charset=utf-8']],
   ['/reset-time.js', ['reset-time.js', 'text/javascript; charset=utf-8']],
+  ['/compact.js', ['compact.js', 'text/javascript; charset=utf-8']],
   ['/assets/yumi-head.svg', ['assets/yumi-head.svg', 'image/svg+xml']],
+  ...['codex', 'claude'].map((provider) => {
+    const name = 'assets/providers/' + provider + '.svg';
+    return ['/' + name, [name, 'image/svg+xml']];
+  }),
   ...[400, 500, 600].map((weight) => {
     const name = 'assets/fonts/ibm-plex-sans-latin-' + weight + '-normal.woff2';
     return ['/' + name, [name, 'font/woff2']];

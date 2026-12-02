@@ -15,8 +15,6 @@
     <symbol id="icon-refresh" viewBox="0 0 24 24"><path d="M20 5v5h-5M4 19v-5h5"/><path d="M20 10a8 8 0 0 0-14-4M4 14a8 8 0 0 0 14 4"/></symbol>
     <symbol id="icon-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></symbol>
     <symbol id="icon-gauge" viewBox="0 0 24 24"><path d="M3 17a9 9 0 1 1 18 0M12 14l5-5"/><circle cx="12" cy="14" r="1.5"/></symbol>
-    <symbol id="icon-codex" viewBox="0 0 24 24"><path d="m5 7 5 5-5 5m8-1h6"/></symbol>
-    <symbol id="icon-claude" viewBox="0 0 24 24"><path d="M12 3v18M3 12h18M5.6 5.6l12.8 12.8M5.6 18.4 18.4 5.6M8.6 3.8l6.8 16.4M3.8 15.4l16.4-6.8"/></symbol>
     <symbol id="icon-api" viewBox="0 0 24 24"><path d="m7 7-5 5 5 5m10-10 5 5-5 5m-4-13-2 16"/></symbol>
     <symbol id="icon-edit" viewBox="0 0 24 24"><path d="m4 16-.5 4.5L8 20l12-12-4-4zM13.5 6.5l4 4"/></symbol>
     <symbol id="icon-close" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></symbol>
@@ -30,7 +28,7 @@
     </div>
   </header>
   <main class="shell">
-    <div class="intro">
+    <div class="intro" id="overview-intro">
       <div><h1>Usage overview</h1><p id="updated" class="muted">Connecting to your dashboard…</p></div>
       <div class="actions">
         <button class="button" id="refresh"><svg class="icon"><use href="#icon-refresh"></use></svg><span>Refresh</span></button>
@@ -38,7 +36,7 @@
       </div>
     </div>
     <div id="connection-error" class="notice danger" role="alert" hidden></div>
-    <section class="summary-grid" aria-label="Usage highlights">
+    <section class="summary-grid" id="usage-highlights" aria-label="Usage highlights">
       <article class="summary-card" id="quota-summary">
         <div class="metric-body"><h2><svg class="icon"><use href="#icon-gauge"></use></svg>Tightest remaining quota</h2>
           <p class="metric-value" id="quota-value">—</p><p class="metric-detail" id="quota-detail">Waiting for readings</p></div>
@@ -54,6 +52,7 @@
       <div class="section-head">
         <div class="view-switch" role="group" aria-label="Meter view">
           <button type="button" id="show-accounts" aria-pressed="true" aria-controls="accounts">Accounts <span id="count">0</span></button>
+          <button type="button" id="show-compact" aria-pressed="false" aria-controls="compact-accounts">Compact</button>
           <button type="button" id="show-resets" aria-pressed="false" aria-controls="reset-timeline">Reset timeline</button>
         </div>
         <label class="select-wrap"><svg class="icon"><use href="#icon-filter"></use></svg><span class="sr-only">Filter by provider</span>
@@ -62,6 +61,7 @@
         </label>
       </div>
       <div id="accounts" class="account-grid" role="region" aria-label="Accounts"></div>
+      <section id="compact-accounts" aria-label="Compact subscription usage" hidden></section>
       <section id="reset-timeline" class="timeline" aria-labelledby="timeline-heading" hidden>
         <div class="timeline-heading"><h2 id="timeline-heading">Upcoming resets</h2><span id="timeline-zone"></span></div>
         <ol id="timeline-events"></ol>

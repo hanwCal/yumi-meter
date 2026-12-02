@@ -1,4 +1,5 @@
 import { countdown, upcomingResets } from './reset-time.js';
+import { compactRows } from './compact.js';
 
 const byId = (id) => document.getElementById(id);
 const brands = { codex: 'Codex', claude: 'Claude', 'openai-api': 'OpenAI API', 'anthropic-api': 'Anthropic API' };
@@ -24,6 +25,7 @@ let editingId = null;
 let confirmingRemove = false;
 let visibleAccounts = [];
 let resetEvents = [];
+let providerFilter = 'all';
 const planResets = new Map();
 const svgNS = 'http://www.w3.org/2000/svg';
 
@@ -44,6 +46,16 @@ function icon(name) {
   const item = svgNode('svg', { class: 'icon', 'aria-hidden': 'true' });
   item.append(svgNode('use', { href: '#icon-' + name }));
   return item;
+}
+
+function providerMark(provider) {
+  if (provider !== 'codex' && provider !== 'claude') return icon('api');
+  const image = node('img', 'provider-mark');
+  image.src = '/assets/providers/' + provider + '.svg';
+  image.alt = '';
+  image.width = 22;
+  image.height = 22;
+  return image;
 }
 
 function stamp(value) {
@@ -154,7 +166,9 @@ function renderResetSchedule(now) {
     date.dateTime = new Date(event.at).toISOString();
     date.append(node('strong', '', resetTime.format(event.at)), node('span', '', resetDate.format(event.at)));
     const detail = node('div', 'event-detail');
-    detail.append(node('strong', '', event.label), node('span', '', resetIdentity(event.account)));
+    const identity = node('span', 'event-identity');
+    identity.append(providerMark(event.account.provider), document.createTextNode(resetIdentity(event.account)));
+    detail.append(node('strong', '', event.label), identity);
     const timer = node('span', 'event-countdown');
     bindCountdown(timer, event.at, now);
     row.append(date, detail, timer);
@@ -177,6 +191,7 @@ function tickClocks() {
     resetEvents = resetEvents.filter((event) => event.at > now);
     summary(visibleAccounts, now);
     renderResetSchedule(now);
+    renderCompact(now);
   }
   for (const element of document.querySelectorAll('.quota-row[data-expires]')) {
     const at = Number(element.dataset.expires);
@@ -325,7 +340,7 @@ function accountCard(account, now) {
   const head = node('div', 'account-head');
   const api = account.provider.endsWith('-api');
   const brandIcon = node('span', 'provider-icon ' + (api ? 'api' : account.provider));
-  brandIcon.append(icon(api ? 'api' : account.provider));
+  brandIcon.append(providerMark(account.provider));
   const id = node('div', 'account-id');
   id.append(node('h3', '', account.email || account.label));
   const provider = node('div', 'provider-line');
@@ -398,7 +413,12 @@ function render() {
   refresh.disabled = snapshot.refreshing || saving;
   refresh.classList.toggle('is-refreshing', snapshot.refreshing);
   refresh.querySelector('span').textContent = snapshot.refreshing ? 'Refreshing' : 'Refresh';
-  const filter = byId('providers').value;
+  const inCompact = !byId('compact-accounts').hidden;
+  const filter = inCompact && providerFilter.endsWith('-api') ? 'all' : providerFilter;
+  byId('providers').value = filter;
+  for (const option of byId('providers').options) {
+    option.disabled = option.hidden = inCompact && option.value.endsWith('-api');
+  }
   const accounts = snapshot.accounts.filter((account) => filter === 'all' || account.provider === filter);
   visibleAccounts = accounts;
   resetEvents = available ? upcomingResets(accounts, now) : [];
@@ -412,6 +432,7 @@ function render() {
     .map((card) => card.querySelector('[data-edit]').dataset.edit));
   grid.replaceChildren(...accounts.map((account) => accountCard(account, now)));
   renderResetSchedule(now);
+  renderCompact(now);
   for (const card of grid.querySelectorAll('.account-card')) {
     const details = card.querySelector('details');
     if (details && openDetails.has(card.querySelector('[data-edit]').dataset.edit)) details.open = true;
@@ -424,6 +445,51 @@ function render() {
   }
   if (previousEdit) [...grid.querySelectorAll('[data-edit]')].find((item) => item.dataset.edit === previousEdit)?.focus();
   if (previousRename) grid.querySelector('[data-rename="' + CSS.escape(previousRename) + '"]')?.focus();
+}
+
+function renderCompact(now) {
+  const panel = byId('compact-accounts');
+  if (panel.hidden) return;
+  const groups = [];
+  for (const provider of ['codex', 'claude']) {
+    const rows = compactRows(visibleAccounts, provider, now, available);
+    if (!rows.length) continue;
+    const group = node('section', 'compact-group');
+    const heading = node('h2', 'compact-heading');
+    heading.append(providerMark(provider), document.createTextNode(brands[provider]));
+    const table = node('table', 'compact-table');
+    table.setAttribute('aria-label', brands[provider] + ' accounts');
+    const headers = table.createTHead().insertRow();
+    const columns = provider === 'claude' ? ['Account / plan', 'Session left', 'Fable left'] : ['Account / plan', 'Session left'];
+    for (const title of columns) {
+      const th = node('th', '', title);
+      th.scope = 'col';
+      headers.append(th);
+    }
+    const body = table.createTBody();
+    for (const { account, name, plan, session, fable } of rows) {
+      const row = body.insertRow();
+      const identity = node('th', 'compact-identity');
+      identity.scope = 'row';
+      identity.append(node('strong', '', name));
+      if (plan) identity.append(node('span', '', plan === account.plan ? reportedTier(account) : plan));
+      row.append(identity);
+      for (const left of provider === 'claude' ? [session, fable] : [session]) {
+        const cell = row.insertCell();
+        if (left == null) {
+          const reason = !available || account.status === 'stale' ? 'Stale reading' : 'Not reported';
+          const dash = node('span', 'compact-missing', '—');
+          dash.title = reason;
+          dash.setAttribute('aria-hidden', 'true');
+          cell.append(dash, node('span', 'sr-only', reason));
+        } else cell.textContent = number.format(left) + '%';
+      }
+    }
+    group.append(heading, table);
+    groups.push(group);
+  }
+  if (!groups.length) groups.push(node('p', 'compact-empty', 'No subscription accounts for this selection.'));
+  panel.replaceChildren(...groups);
 }
 
 function displayError(id, message) {
@@ -592,26 +658,38 @@ async function mutate(path, method, body, dialogId) {
 
 byId('refresh').addEventListener('click', () => mutate('/api/refresh','POST',{}));
 function selectMeterView() {
-  const showTimeline = new URL(location.href).searchParams.get('view') === 'timeline';
-  byId('show-accounts').setAttribute('aria-pressed', String(!showTimeline));
-  byId('show-resets').setAttribute('aria-pressed', String(showTimeline));
-  byId('accounts').hidden = showTimeline;
-  byId('reset-timeline').hidden = !showTimeline;
+  const view = new URL(location.href).searchParams.get('view');
+  const compact = view === 'compact';
+  const timeline = view === 'timeline';
+  byId('show-accounts').setAttribute('aria-pressed', String(!compact && !timeline));
+  byId('show-resets').setAttribute('aria-pressed', String(timeline));
+  byId('show-compact').setAttribute('aria-pressed', String(compact));
+  byId('accounts').hidden = compact || timeline;
+  byId('reset-timeline').hidden = !timeline;
+  byId('compact-accounts').hidden = !compact;
+  byId('overview-intro').hidden = compact;
+  byId('usage-highlights').hidden = compact;
+  byId('timezone').hidden = compact;
+  render();
   tickClocks();
 }
-function navigateMeterView(timeline) {
+function navigateMeterView(view) {
   const target = new URL(location.href);
-  if (timeline) target.searchParams.set('view', 'timeline');
+  if (view) target.searchParams.set('view', view);
   else target.searchParams.delete('view');
   if (target.href !== location.href) history.pushState(null, '', target.href);
   selectMeterView();
 }
-byId('show-accounts').addEventListener('click', () => navigateMeterView(false));
-byId('show-resets').addEventListener('click', () => navigateMeterView(true));
+byId('show-accounts').addEventListener('click', () => navigateMeterView(null));
+byId('show-resets').addEventListener('click', () => navigateMeterView('timeline'));
+byId('show-compact').addEventListener('click', () => navigateMeterView('compact'));
 window.addEventListener('popstate', selectMeterView);
 setInterval(tickClocks, 1000);
 document.addEventListener('visibilitychange', () => { if (!document.hidden) tickClocks(); });
-byId('providers').addEventListener('change', render);
+byId('providers').addEventListener('change', (event) => {
+  providerFilter = event.target.value;
+  render();
+});
 byId('add').addEventListener('click', () => openEditor());
 byId('account-provider').addEventListener('change', () => {
   if (!editingId) {

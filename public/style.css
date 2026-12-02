@@ -376,6 +376,8 @@ h1 {
   border-top:1px solid var(--line);
 }
 .event-detail, .event-time { display:grid; gap:2px; overflow-wrap:anywhere; }
+.event-identity { display:flex; align-items:center; gap:5px; }
+.event-identity .provider-mark, .event-identity .icon { width:14px; height:14px; flex:none; }
 .timeline-event strong { font-size:14px; font-weight:500; }
 .timeline-event .event-countdown, .plan-countdown {
   font-variant-numeric:tabular-nums;
@@ -455,6 +457,46 @@ h1 {
   height:21px;
 }
 
+.provider-mark { display:block; width:22px; height:22px; object-fit:contain; flex:none; }
+#compact-accounts { display:grid; gap:14px; }
+.compact-group {
+  overflow:hidden;
+  border:1px solid var(--line);
+  border-radius:12px;
+  background:var(--card);
+}
+.compact-heading {
+  display:flex;
+  align-items:center;
+  gap:8px;
+  padding:12px 15px;
+  font-size:16px;
+}
+.compact-table { width:100%; border-collapse:collapse; }
+.compact-table th, .compact-table td {
+  padding:8px 15px;
+  border-top:1px solid var(--line);
+  text-align:right;
+  font-size:14px;
+  font-variant-numeric:tabular-nums;
+}
+.compact-table thead th {
+  color:var(--muted);
+  background:#f5f8f8;
+  font-size:12px;
+  font-weight:500;
+  white-space:nowrap;
+}
+.compact-table th:first-child { text-align:left; width:100%; }
+.compact-table td { font-weight:600; color:var(--green-dark); }
+.compact-identity strong, .compact-identity span { display:block; overflow-wrap:anywhere; }
+.compact-identity strong { font-weight:500; }
+.compact-identity span { font-size:12px; font-weight:400; color:var(--muted); }
+.compact-missing, .compact-empty { color:var(--muted); }
+@media(max-width:520px) {
+  .compact-table th, .compact-table td { padding:7px 8px; }
+  .compact-heading { padding:10px 8px; }
+}
 .provider-icon.claude {
   background:#f9efe8;
   color:#a66944;

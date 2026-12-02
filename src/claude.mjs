@@ -34,6 +34,15 @@ function creditSummary(extra) {
   return `${spent} spent of ${format.format(extra.monthly_limit / divisor)} monthly cap`;
 }
 
+// /usage classifies subscription windows by kind and model/surface scope.
+function quotaRole(row) {
+  if (row.kind === 'session' && !row.scope?.model && !row.scope?.surface) return 'session';
+  const model = row.scope?.model?.display_name;
+  if (row.kind === 'weekly_scoped' && !row.scope?.surface && typeof model === 'string' &&
+      /^(?:Claude )?Fable(?: \d+(?:\.\d+)*)?$/i.test(model)) return 'fable';
+  return 'other';
+}
+
 const windowNames = { session: 'Session', weekly_all: 'Weekly · all models', weekly_scoped: 'Weekly' };
 
 function usageSnapshot(stream, plan) {
@@ -63,6 +72,7 @@ function usageSnapshot(stream, plan) {
     return {
       id: [row.group, row.kind, ...scopes].filter(Boolean).map(encodeURIComponent).join('/'),
       label: [name, ...scopes].join(' · '),
+      role: quotaRole(row),
       usedPercent: row.percent,
       resetAt: Number.isFinite(reset) ? new Date(reset).toISOString() : null,
       minutes: null,

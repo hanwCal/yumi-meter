@@ -18,6 +18,8 @@ Open [the live dashboard](http://127.0.0.1:47831). It starts with the default Co
 
 Each subscription card counts down to its next reported reset. Open the [reset timeline](http://127.0.0.1:47831/?view=timeline) to see all upcoming subscription windows and dated API rate-limit observations in your local time zone. The provider filter applies to both views. Countdowns update every second between readings.
 
+The [compact view](http://127.0.0.1:47831/?view=compact) groups subscription plans by provider, with the most session quota remaining at the top of each group. Claude rows also show remaining Fable quota when the provider identifies a Fable window. A dash means the collector has no current figure for that column.
+
 For a preview with synthetic accounts, run `npm run demo` and open [the demo dashboard](http://127.0.0.1:47832). Demo profile changes last for that process. Run `npm test` to exercise the collectors, account management and server.
 
 ### Keep it running on macOS
@@ -125,5 +127,7 @@ Use the account ID from `/api/usage` and the model used by your request. OpenAI 
 ## References
 
 Yumi Meter is a personal project inspired by CodexBar's account overview and local API. The collectors use the provider CLIs and APIs directly. The visual design follows Yumi Focus Hours and Yumi Radar. The Yumi head mark is also used in the public Focus Hours project. The bundled IBM Plex Sans fonts include their SIL Open Font License. [CodexBar](https://github.com/steipete/CodexBar) · [Focus Hours](https://github.com/hanwCal/focus-hours) · [Font license](public/assets/fonts/OFL.txt)
+
+The dashboard uses Claude’s starburst and the Codex icon from Lobe Icons. The bundled Codex SVG includes its MIT license. [Claude mark](https://claude.com/icon.svg) · [Codex icon source](https://github.com/lobehub/lobe-icons/blob/5034719d101444e1e5931831bdc1a858c9111f8a/packages/static-svg/icons/codex-color.svg)
 
 Subscription protocols and organization reporting are documented by the providers. [Codex app server](https://developers.openai.com/codex/app-server/) · [Claude structured usage report](https://code.claude.com/docs/en/agent-sdk/typescript#sdkusagereport) · [OpenAI organization usage](https://developers.openai.com/api/reference/python/resources/admin/subresources/organization/subresources/usage) · [Anthropic usage and cost analytics](https://platform.claude.com/docs/en/manage-claude/usage-cost-analytics-api)

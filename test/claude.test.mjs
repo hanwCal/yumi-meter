@@ -49,10 +49,26 @@ test('reports every scoped meter, reset and monthly spend from the assistant eve
   const snapshot = await read();
   assert.equal(snapshot.plan, 'max');
   assert.deepEqual(snapshot.windows, [
-    { id: 'session/session', label: 'Session', usedPercent: 0, resetAt: '2026-12-02T09:30:00.000Z', minutes: null },
-    { id: 'weekly/weekly_scoped/Model%20A', label: 'Weekly · Model A', usedPercent: 89.5, resetAt: null, minutes: null },
+    { id: 'session/session', label: 'Session', role: 'session', usedPercent: 0, resetAt: '2026-12-02T09:30:00.000Z', minutes: null },
+    { id: 'weekly/weekly_scoped/Model%20A', label: 'Weekly · Model A', role: 'other', usedPercent: 89.5, resetAt: null, minutes: null },
   ]);
   assert.match(snapshot.credits, /USD\s4\.29 spent of USD\s50\.00 monthly cap/);
+});
+
+test('identifies only unscoped session and model-scoped weekly Fable quota, including zero usage', async (t) => {
+  const model = (display_name) => ({model:{display_name}});
+  const surface = {surface:{display_name:'Fable'}};
+  const limits = [
+    ['session',null], ['session',surface], ['weekly_all',null], ['weekly_scoped',model('Fable')],
+    ['weekly_scoped',model('Claude Fable 5.2')], ['weekly_scoped',surface],
+    ['weekly_scoped',{...model('Fable'),...surface}], ['weekly_scoped',model('Fable credit pool')],
+    ['unknown',model('Fable')], ['weekly_scoped',model('Opus')],
+  ].map(([kind,scope])=>({group:kind==='session'?'session':'weekly',kind,scope,percent:0,resets_at:null}));
+  const read=await usingClaude(t,subscription,{rate_limits:{limits,extra_usage:{is_enabled:true,used_credits:100,currency:'USD'}}});
+  const result=await read();
+  assert.deepEqual(result.windows.map((w)=>w.role),['session','other','other','fable','fable','other','other','other','other','other']);
+  assert.ok(result.windows.every((w)=>w.usedPercent===0));
+  assert.equal(result.windows[3].label, result.windows[5].label);
 });
 
 test('distinguishes missing data from an explicitly empty set of meters', async (t) => {

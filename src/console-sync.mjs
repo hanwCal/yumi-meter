@@ -51,7 +51,12 @@ export async function collectSnapshot(profiles, providers = readers) {
       if (profile.provider === 'claude' && data.workspaceId) identities[i].workspaceId = data.workspaceId;
     }
     const row = { ...base, plan: data.plan, status: 'ready', updatedAt: new Date().toISOString(),
-      windows: (data.windows || []).map(({label, usedPercent, resetAt}) => ({label, usedPercent, resetAt})) };
+      windows: (data.windows || []).map(({label, usedPercent, resetAt, role}) => {
+        const window = {label, usedPercent, resetAt};
+        if (!profile.provider.endsWith('-api') && (role === 'session' || role === 'other' ||
+            (role === 'fable' && profile.provider === 'claude'))) window.role = role;
+        return window;
+      }) };
     if (profile.provider.endsWith('-api')) {
       if (Array.isArray(data.spend) && !data.notes?.some((note) => note.startsWith('Spend unavailable.'))) {
         row.spend = data.spend.map(({amount, currency}) => ({amount, currency}));
