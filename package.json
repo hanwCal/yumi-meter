@@ -17,6 +17,8 @@
     "console:connect": "node src/console-sync.mjs connect",
     "console:sync": "node src/console-sync.mjs sync",
     "console:install": "node scripts/service.mjs install console",
-    "console:remove": "node scripts/service.mjs remove console"
+    "console:remove": "node scripts/service.mjs remove console",
+    "profile:list": "node src/console-sync.mjs list",
+    "profile:remove": "node src/console-sync.mjs remove"
   }
 }

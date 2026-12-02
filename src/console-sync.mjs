@@ -120,6 +120,21 @@ async function run(action, args) {
   const configPath = defaultConfigPath();
   const parent = dirname(configPath);
   const connectionFile = join(parent, 'console.json');
+  if (action === 'list') {
+    parseArgs({args, options:{}});
+    const profiles = createProfiles(configPath).list();
+    console.table(profiles.map(({id, provider, label, planLabel}) => ({
+      id, provider, account:label, plan:planLabel || '',
+    })));
+    return;
+  }
+  if (action === 'remove') {
+    const {values} = parseArgs({args, options:{id:{type:'string'}}});
+    if (!values.id) throw new Error('Pass --id from profile:list to remove one profile.');
+    createProfiles(configPath).remove(values.id);
+    console.log('Removed the selected profile from Meter. Run console:sync to update your hosted view.');
+    return;
+  }
   if (action === 'add') {
     const options = Object.fromEntries(['account', 'provider', 'plan', 'home', 'key-env', 'project', 'id']
       .map((key) => [key, { type: 'string' }]));

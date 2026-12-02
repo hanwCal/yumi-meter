@@ -81,7 +81,7 @@ npm run profile:add -- --provider claude --account Studio --plan Company --home 
 npm run console:sync
 ```
 
-Use a different account alias for another login. Meter shows the reported plan type and tracks every plan's windows independently, including when two workspaces both report the same plan type. For Codex, use distinct account aliases and separate `CODEX_HOME` directories. To rename an existing CLI profile, pass its printed `--id` to `profile:add`. For API billing use `--provider openai-api` or `anthropic-api`, `--account` and `--key-env`. The interactive local account editor also supports the Claude plan alias.
+Use a different account alias for another login. Meter shows the reported plan type and tracks every plan's windows independently, including when two workspaces both report the same plan type. For Codex, use distinct account aliases and separate `CODEX_HOME` directories. Use `npm run profile:list` to see the local IDs. To edit a profile, pass its existing `--id` to `profile:add` with the updated settings. Remove one plan with `npm run profile:remove -- --id ID`, then sync to update the hosted view. For API billing use `--provider openai-api` or `anthropic-api`, `--account` and `--key-env`. The interactive local account editor also supports the Claude plan alias.
 
 ## Local HTTP API
 
