@@ -465,26 +465,31 @@ function renderCompact(now, nextPerPlan) {
     const table = node('table', 'compact-table');
     table.setAttribute('aria-label', brands[provider] + ' accounts');
     const headers = table.createTHead().insertRow();
-    const columns = provider === 'claude' ? ['Account / plan', 'Session left', 'Fable left', 'Next reset'] : ['Account / plan', 'Session left', 'Next reset'];
+    const columns = provider === 'claude' ? ['Account / plan', 'Quota left', 'Fable left', 'Next reset'] : ['Account / plan', 'Quota left', 'Next reset'];
     for (const title of columns) {
       const th = node('th', '', title);
       th.scope = 'col';
       headers.append(th);
     }
     const body = table.createTBody();
-    for (const { account, name, plan, session, fable } of rows) {
+    for (const { account, name, plan, primary, fable } of rows) {
       const row = body.insertRow();
       const identity = node('th', 'compact-identity');
       identity.scope = 'row';
       identity.append(node('strong', '', name));
       if (plan) identity.append(node('span', '', plan === account.plan ? reportedTier(account) : plan));
       row.append(identity);
-      for (const left of provider === 'claude' ? [session, fable] : [session]) {
-        const cell = row.insertCell();
-        if (left == null) {
-          const reason = !available || account.status === 'stale' ? 'Stale reading' : 'Not reported';
-          showMissing(cell, reason);
-        } else cell.textContent = number.format(left) + '%';
+      const reason = !available || account.status === 'stale' ? 'Stale reading' : 'Not reported';
+      const quotaCell = row.insertCell();
+      if (primary) {
+        const label = node('span', 'compact-quota-label', primary.label);
+        label.title = primary.title;
+        quotaCell.append(number.format(primary.remaining) + '%', label);
+      } else showMissing(quotaCell, reason);
+      if (provider === 'claude') {
+        const fableCell = row.insertCell();
+        if (fable == null) showMissing(fableCell, reason);
+        else fableCell.textContent = number.format(fable) + '%';
       }
       const reset = nextPerPlan.get(account.id);
       const resetCell = row.insertCell();

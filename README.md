@@ -18,7 +18,7 @@ Open [the live dashboard](http://127.0.0.1:47831). It starts with the default Co
 
 Each subscription card counts down to its next reported reset. Open the [reset timeline](http://127.0.0.1:47831/?view=timeline) to see all upcoming subscription windows and dated API rate-limit observations in your local time zone. The provider filter applies to both views. Countdowns update every second between readings.
 
-The [compact view](http://127.0.0.1:47831/?view=compact) groups subscription plans by provider, with the most session quota remaining at the top of each group. Each row counts down to its earliest reported future reset and names the window, including weekly-only plans. Claude rows also show remaining Fable quota when the provider identifies a Fable window. A dash means the collector has no current figure for that column.
+The [compact view](http://127.0.0.1:47831/?view=compact) groups plans by provider and sorts them by the displayed **Quota left**. That column shows the session quota when available, then the general weekly quota, then the other reported quota that resets soonest. A single unambiguous reading can also appear without a reset time. The label under each percentage names its window. **Next reset** counts down to the earliest upcoming reset for the plan, and **Fable left** shows Claude’s dedicated Fable allowance. A dash means the collector has no current figure for that column.
 
 For a preview with synthetic accounts, run `npm run demo` and open [the demo dashboard](http://127.0.0.1:47832). Demo profile changes last for that process. Run `npm test` to exercise the collectors, account management and server.
 

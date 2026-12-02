@@ -494,7 +494,7 @@ h1 {
 .compact-identity span { font-size:12px; font-weight:400; color:var(--muted); }
 .compact-missing, .compact-empty { color:var(--muted); }
 .compact-reset-clock { font-variant-numeric:tabular-nums; }
-.compact-reset-label {
+.compact-reset-label, .compact-quota-label {
   display:block;
   width:max-content;
   max-width:12ch;
@@ -507,7 +507,7 @@ h1 {
 @media(max-width:520px) {
   .compact-table th, .compact-table td { padding:7px 6px; }
   .compact-table thead th { white-space:normal; }
-  .compact-reset-label { max-width:9ch; }
+  .compact-reset-label, .compact-quota-label { max-width:9ch; }
   .compact-heading { padding:10px 8px; }
 }
 .provider-icon.claude {
