@@ -1,3 +1,5 @@
+import { countdown, upcomingResets } from './reset-time.js';
+
 const byId = (id) => document.getElementById(id);
 const brands = { codex: 'Codex', claude: 'Claude', 'openai-api': 'OpenAI API', 'anthropic-api': 'Anthropic API' };
 const planNames = new Map(Object.entries({
@@ -7,8 +9,11 @@ const planNames = new Map(Object.entries({
 const number = new Intl.NumberFormat(undefined, { maximumFractionDigits: 1 });
 const shortTime = new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2-digit' });
 const localDateTime = new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+const resetDate = new Intl.DateTimeFormat(undefined, { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' });
+const resetTime = new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2-digit', second: '2-digit' });
 const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
 byId('timezone').textContent = 'Times in ' + zone.replaceAll('_', ' ');
+byId('timeline-zone').textContent = zone.replaceAll('_', ' ');
 
 let snapshot = { accounts: [], refreshing: false, checkedAt: null, demo: false };
 let available = false;
@@ -17,6 +22,9 @@ let sequence = 0;
 let saving = false;
 let editingId = null;
 let confirmingRemove = false;
+let visibleAccounts = [];
+let resetEvents = [];
+const planResets = new Map();
 const svgNS = 'http://www.w3.org/2000/svg';
 
 function node(tag, className, text) {
@@ -98,7 +106,6 @@ function clock(reset) {
 
 function summary(accounts, now) {
   let tightest = null;
-  let next = null;
   for (const account of accounts) {
     if (!available || account.status !== 'ready') continue;
     for (const window of account.windows || []) {
@@ -107,7 +114,6 @@ function summary(accounts, now) {
       if (safePercent(window.usedPercent) && (!tightest || window.usedPercent > tightest.window.usedPercent)) {
         tightest = { account, window };
       }
-      if (Number.isFinite(reset) && (!next || reset < next.reset)) next = { account, window, reset };
     }
   }
   const remaining = tightest ? 100 - tightest.window.usedPercent : null;
@@ -115,10 +121,83 @@ function summary(accounts, now) {
   byId('quota-detail').textContent = tightest ? [tightest.account.email || tightest.account.label, tightest.account.planDisplayName || tightest.account.planLabel, tightest.window.label].filter(Boolean).join(' · ') : 'No current quota reading';
   byId('quota-dial').replaceChildren(gauge(remaining));
   byId('quota-dial').classList.toggle('unavailable', !tightest);
-  byId('reset-value').textContent = next ? interval(next.reset - now) : '—';
-  byId('reset-detail').textContent = next ? [next.account.email || next.account.label, next.account.planDisplayName || next.account.planLabel, next.window.label].filter(Boolean).join(' · ') + ' · ' + localDateTime.format(next.reset) : 'No upcoming reset reported';
-  byId('reset-dial').replaceChildren(clock(next?.reset ?? null));
+}
+
+function resetIdentity(account) {
+  const plan = account.planDisplayName || account.planLabel || (!account.provider.endsWith('-api') && reportedTier(account));
+  const workspace = account.planDisplayName && account.planLabel && account.planLabel !== account.planDisplayName ? account.planLabel : '';
+  return [brands[account.provider], account.email || account.label, plan, workspace].filter(Boolean).join(' · ');
+}
+
+function bindCountdown(element, at, now) {
+  if (at == null) {
+    delete element.dataset.countdown;
+    element.textContent = '—';
+  } else {
+    element.dataset.countdown = String(at);
+    element.textContent = countdown(at, now);
+  }
+}
+
+function renderResetSchedule(now) {
+  const next = resetEvents[0];
+  bindCountdown(byId('reset-value'), next?.at, now);
+  byId('reset-detail').textContent = next ? [resetIdentity(next.account), next.label, localDateTime.format(next.at)].join(' · ') : 'No upcoming reset reported';
+  byId('reset-dial').replaceChildren(clock(next?.at ?? null));
   byId('reset-dial').classList.toggle('unavailable', !next);
+  const nextPerPlan = new Map();
+  const rows = [];
+  for (const event of resetEvents) {
+    if (event.kind === 'window' && !nextPerPlan.has(event.account.id)) nextPerPlan.set(event.account.id, event);
+    const row = node('li', 'timeline-event');
+    const date = node('time', 'event-time');
+    date.dateTime = new Date(event.at).toISOString();
+    date.append(node('strong', '', resetTime.format(event.at)), node('span', '', resetDate.format(event.at)));
+    const detail = node('div', 'event-detail');
+    detail.append(node('strong', '', event.label), node('span', '', resetIdentity(event.account)));
+    const timer = node('span', 'event-countdown');
+    bindCountdown(timer, event.at, now);
+    row.append(date, detail, timer);
+    rows.push(row);
+  }
+  byId('timeline-events').replaceChildren(...rows);
+  byId('timeline-empty').hidden = rows.length > 0;
+  byId('timeline-empty').textContent = available ? 'No upcoming reset reported for this selection.' : 'Waiting for a fresh reading.';
+  for (const [id, { timer, detail, account }] of planResets) {
+    const event = nextPerPlan.get(id);
+    bindCountdown(timer, event?.at, now);
+    detail.textContent = event ? event.label + ' · ' + localDateTime.format(event.at)
+      : !available || account.status !== 'ready' ? 'Awaiting a fresh reading' : 'No upcoming reset reported';
+  }
+}
+
+function tickClocks() {
+  const now = Date.now();
+  if (resetEvents.length && resetEvents[0].at <= now) {
+    resetEvents = resetEvents.filter((event) => event.at > now);
+    summary(visibleAccounts, now);
+    renderResetSchedule(now);
+  }
+  for (const element of document.querySelectorAll('.quota-row[data-expires]')) {
+    const at = Number(element.dataset.expires);
+    if (at > now) continue;
+    delete element.dataset.expires;
+    element.classList.add('aged');
+    const remaining = element.querySelector('.window-remaining');
+    if (remaining) remaining.prepend('Last reading · ');
+    element.querySelector('.window-reset').textContent = 'Reset passed ' + localDateTime.format(at) + ' · awaiting update';
+  }
+  for (const row of document.querySelectorAll('.capacity-row[data-expires]')) {
+    if (Number(row.dataset.expires) > now) continue;
+    const section = row.parentElement;
+    row.remove();
+    if (!section.querySelector('.capacity-row')) section.remove();
+  }
+  const timers = document.querySelectorAll('#reset-value[data-countdown], #accounts:not([hidden]) [data-countdown], #reset-timeline:not([hidden]) [data-countdown]');
+  for (const timer of timers) {
+    const text = countdown(Number(timer.dataset.countdown), now);
+    if (text !== timer.textContent) timer.textContent = text;
+  }
 }
 
 function quotaRow(window, account, now) {
@@ -138,13 +217,20 @@ function quotaRow(window, account, now) {
     wrapper.append(progress);
   }
   const meta = node('div', 'quota-meta');
-  if (valid) meta.append(node('span', '', (aged ? 'Last reading · ' : '') + number.format(100 - window.usedPercent) + '% remaining'));
+  if (valid) meta.append(node('span', 'window-remaining', (aged ? 'Last reading · ' : '') + number.format(100 - window.usedPercent) + '% remaining'));
   let text = 'Reset time unavailable';
   if (Number.isFinite(reset)) {
     text = expired ? 'Reset passed ' + localDateTime.format(reset) + ' · awaiting update'
-      : 'Resets ' + localDateTime.format(reset) + ' · in ' + interval(reset - now);
+      : (aged ? 'Last reported reset ' : 'Resets ') + localDateTime.format(reset);
   }
-  meta.append(node('span', '', text));
+  const resetInfo = node('span', 'window-reset', text);
+  if (!aged && Number.isFinite(reset)) {
+    wrapper.dataset.expires = String(reset);
+    const duration = node('span');
+    bindCountdown(duration, reset, now);
+    resetInfo.append(' · in ', duration);
+  }
+  meta.append(resetInfo);
   wrapper.append(meta);
   return wrapper;
 }
@@ -214,8 +300,9 @@ function capacityObservations(observations, now) {
   section.append(node('h4', '', 'Request capacity'));
   for (const observation of observations) {
     const reset = stamp(observation.resetAt);
-    const expired = Number.isFinite(reset) && reset <= now;
+    if (Number.isFinite(reset) && reset <= now) continue;
     const row = node('div', 'capacity-row');
+    if (Number.isFinite(reset)) row.dataset.expires = String(reset);
     const heading = node('div', 'quota-heading');
     const availableCount = Number.isFinite(observation.remaining) ? number.format(observation.remaining) : 'Unknown';
     const limit = Number.isFinite(observation.limit) ? ' of ' + number.format(observation.limit) : '';
@@ -225,10 +312,11 @@ function capacityObservations(observations, now) {
     const meta = [];
     const observed = ago(observation.observedAt, now);
     if (observed) meta.push('Observed ' + observed);
-    if (Number.isFinite(reset)) meta.push((expired ? 'Reset passed ' : 'Resets ') + localDateTime.format(reset));
+    if (Number.isFinite(reset)) meta.push('Resets ' + localDateTime.format(reset));
     if (meta.length) row.append(node('p', 'api-note', meta.join(' · ')));
     section.append(row);
   }
+  section.hidden = !section.querySelector('.capacity-row');
   return section;
 }
 
@@ -261,6 +349,14 @@ function accountCard(account, now) {
   head.append(brandIcon, id, edit);
   card.append(head);
   const content = node('div', 'account-content');
+  if (!api) {
+    const line = node('div', 'plan-next-reset');
+    const timer = node('strong', 'plan-countdown');
+    const detail = node('span', 'plan-reset-detail');
+    line.append(node('span', '', 'Next reset'), timer, detail);
+    planResets.set(account.id, { timer, detail, account });
+    content.append(line);
+  }
   if (account.status === 'error' || account.status === 'stale') {
     content.append(node('p', 'notice warning', account.error || 'The latest reading is unavailable.'));
     if (/sign in/i.test(account.error || '') && !api) {
@@ -304,6 +400,9 @@ function render() {
   refresh.querySelector('span').textContent = snapshot.refreshing ? 'Refreshing' : 'Refresh';
   const filter = byId('providers').value;
   const accounts = snapshot.accounts.filter((account) => filter === 'all' || account.provider === filter);
+  visibleAccounts = accounts;
+  resetEvents = available ? upcomingResets(accounts, now) : [];
+  planResets.clear();
   summary(accounts, now);
   byId('count').textContent = accounts.length;
   const previousEdit = document.activeElement?.dataset.edit;
@@ -312,6 +411,7 @@ function render() {
   const openDetails = new Set([...grid.querySelectorAll('.account-card')].filter((card) => card.querySelector('details[open]'))
     .map((card) => card.querySelector('[data-edit]').dataset.edit));
   grid.replaceChildren(...accounts.map((account) => accountCard(account, now)));
+  renderResetSchedule(now);
   for (const card of grid.querySelectorAll('.account-card')) {
     const details = card.querySelector('details');
     if (details && openDetails.has(card.querySelector('[data-edit]').dataset.edit)) details.open = true;
@@ -491,6 +591,26 @@ async function mutate(path, method, body, dialogId) {
 }
 
 byId('refresh').addEventListener('click', () => mutate('/api/refresh','POST',{}));
+function selectMeterView() {
+  const showTimeline = new URL(location.href).searchParams.get('view') === 'timeline';
+  byId('show-accounts').setAttribute('aria-pressed', String(!showTimeline));
+  byId('show-resets').setAttribute('aria-pressed', String(showTimeline));
+  byId('accounts').hidden = showTimeline;
+  byId('reset-timeline').hidden = !showTimeline;
+  tickClocks();
+}
+function navigateMeterView(timeline) {
+  const target = new URL(location.href);
+  if (timeline) target.searchParams.set('view', 'timeline');
+  else target.searchParams.delete('view');
+  if (target.href !== location.href) history.pushState(null, '', target.href);
+  selectMeterView();
+}
+byId('show-accounts').addEventListener('click', () => navigateMeterView(false));
+byId('show-resets').addEventListener('click', () => navigateMeterView(true));
+window.addEventListener('popstate', selectMeterView);
+setInterval(tickClocks, 1000);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) tickClocks(); });
 byId('providers').addEventListener('change', render);
 byId('add').addEventListener('click', () => openEditor());
 byId('account-provider').addEventListener('change', () => {
@@ -566,4 +686,5 @@ byId('remove').addEventListener('click', () => {
   mutate('/api/accounts/' + encodeURIComponent(editingId),'DELETE',{},'editor');
 });
 
+selectMeterView();
 load();

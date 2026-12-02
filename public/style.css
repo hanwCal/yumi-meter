@@ -323,22 +323,83 @@ h1 {
   justify-content:space-between;
   gap:12px;
   margin-bottom:15px;
+  flex-wrap:wrap;
 }
 
-.section-head h2 {
-  font-size:22px;
-  letter-spacing:-.65px;
+.view-switch {
+  display:inline-flex;
+  gap:2px;
+  padding:3px;
+  border:1px solid var(--line);
+  border-radius:10px;
+  background:#eaf0f2;
 }
 
-.section-head h2 span {
+.view-switch button {
+  border:0;
+  border-radius:7px;
+  padding:7px 10px;
+  background:transparent;
+  color:var(--muted);
+  font-weight:500;
+}
+.view-switch button[aria-pressed=true] {
+  background:var(--card);
+  color:var(--ink);
+  box-shadow:0 1px 3px #10202814;
+}
+.view-switch #count { color:var(--muted); font-size:12px; margin-left:3px; }
+
+.timeline {
+  background:var(--card);
+  border:1px solid var(--line);
+  border-radius:15px;
+  padding:20px 22px;
+}
+.timeline-heading {
+  display:flex;
+  align-items:baseline;
+  justify-content:space-between;
+  flex-wrap:wrap;
+  gap:8px;
+}
+.timeline-heading h2 { font-size:18px; }
+.timeline-heading > span, .timeline-event span { color:var(--muted); font-size:12px; }
+#timeline-events { list-style:none; padding:0; margin:8px 0 0; }
+#timeline-empty { padding:12px 0 4px; }
+.timeline-event {
+  display:grid;
+  grid-template-columns:minmax(110px, .4fr) minmax(0, 1fr) auto;
+  align-items:center;
+  gap:16px;
+  padding:13px 0;
+  border-top:1px solid var(--line);
+}
+.event-detail, .event-time { display:grid; gap:2px; overflow-wrap:anywhere; }
+.timeline-event strong { font-size:14px; font-weight:500; }
+.timeline-event .event-countdown, .plan-countdown {
+  font-variant-numeric:tabular-nums;
+  color:var(--green-dark);
+}
+.plan-next-reset {
+  display:flex;
+  align-items:baseline;
+  flex-wrap:wrap;
+  gap:4px 8px;
+  border-radius:8px;
+  padding:9px 11px;
+  background:#f1f7f5;
+  color:var(--muted);
   font-size:12px;
-  letter-spacing:0;
-  color:#53636b;
-  background:#e5ecef;
-  border-radius:20px;
-  padding:2px 8px;
-  vertical-align:middle;
-  margin-left:3px;
+}
+.plan-countdown { font-size:15px; }
+.plan-reset-detail { overflow-wrap:anywhere; }
+@media(max-width:520px) {
+  .timeline { padding:15px; }
+  .timeline-event { grid-template-columns:minmax(0, 1fr) auto; gap:4px 12px; }
+  .event-time { grid-column:1; grid-row:1; }
+  .event-detail { grid-column:1 / -1; grid-row:2; }
+  .event-countdown { grid-column:2; grid-row:1; }
 }
 
 .select-wrap {

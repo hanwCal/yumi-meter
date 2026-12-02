@@ -16,6 +16,8 @@ npm start
 
 Open [the live dashboard](http://127.0.0.1:47831). It starts with the default Codex and Claude CLI logins and refreshes every five minutes. **Refresh** requests an immediate reading. The summary uses the currently selected providers and excludes stale or expired windows.
 
+Each subscription card counts down to its next reported reset. Open the [reset timeline](http://127.0.0.1:47831/?view=timeline) to see all upcoming subscription windows and dated API rate-limit observations in your local time zone. The provider filter applies to both views. Countdowns update every second between readings.
+
 For a preview with synthetic accounts, run `npm run demo` and open [the demo dashboard](http://127.0.0.1:47832). Demo profile changes last for that process. Run `npm test` to exercise the collectors, account management and server.
 
 ### Keep it running on macOS

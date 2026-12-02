@@ -15,6 +15,7 @@ const staticFiles = new Map([
   ['/', ['index.html', 'text/html; charset=utf-8']],
   ['/style.css', ['style.css', 'text/css; charset=utf-8']],
   ['/app.js', ['app.js', 'text/javascript; charset=utf-8']],
+  ['/reset-time.js', ['reset-time.js', 'text/javascript; charset=utf-8']],
   ['/assets/yumi-head.svg', ['assets/yumi-head.svg', 'image/svg+xml']],
   ...[400, 500, 600].map((weight) => {
     const name = 'assets/fonts/ibm-plex-sans-latin-' + weight + '-normal.woff2';

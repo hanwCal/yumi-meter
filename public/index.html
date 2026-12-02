@@ -50,15 +50,23 @@
         <div class="dial-space" aria-hidden="true" id="reset-dial"></div>
       </article>
     </section>
-    <section aria-labelledby="account-heading" class="account-section">
+    <section aria-label="Accounts and resets" class="account-section">
       <div class="section-head">
-        <h2 id="account-heading">Accounts <span id="count">0</span></h2>
+        <div class="view-switch" role="group" aria-label="Meter view">
+          <button type="button" id="show-accounts" aria-pressed="true" aria-controls="accounts">Accounts <span id="count">0</span></button>
+          <button type="button" id="show-resets" aria-pressed="false" aria-controls="reset-timeline">Reset timeline</button>
+        </div>
         <label class="select-wrap"><svg class="icon"><use href="#icon-filter"></use></svg><span class="sr-only">Filter by provider</span>
           <select id="providers"><option value="all">All providers</option><option value="codex">Codex</option><option value="claude">Claude</option>
             <option value="openai-api">OpenAI API</option><option value="anthropic-api">Anthropic API</option></select>
         </label>
       </div>
-      <div id="accounts" class="account-grid"></div>
+      <div id="accounts" class="account-grid" role="region" aria-label="Accounts"></div>
+      <section id="reset-timeline" class="timeline" aria-labelledby="timeline-heading" hidden>
+        <div class="timeline-heading"><h2 id="timeline-heading">Upcoming resets</h2><span id="timeline-zone"></span></div>
+        <ol id="timeline-events"></ol>
+        <p id="timeline-empty" class="muted">No upcoming reset reported for this selection.</p>
+      </section>
     </section>
     <footer><span>Yumi Meter</span><span id="timezone"></span></footer>
   </main>
