@@ -19,6 +19,13 @@ function parseProfile(input, id) {
     throw new InputError('Choose a supported provider.');
   }
   const profile = { id, label: input.label.trim(), provider: input.provider };
+  if (input.planLabel != null && input.planLabel !== '') {
+    if (input.provider !== 'claude' || typeof input.planLabel !== 'string' ||
+        !input.planLabel.trim() || input.planLabel.trim().length > 80) {
+      throw new InputError('Use a Claude workspace or plan name of 1 to 80 characters.');
+    }
+    profile.planLabel = input.planLabel.trim();
+  }
   if (input.provider.endsWith('-api')) {
     if (typeof input.keyEnv !== 'string' || !/^[A-Za-z_][A-Za-z0-9_]{0,127}$/.test(input.keyEnv)) {
       throw new InputError('Enter the environment variable name that holds your admin key.');
@@ -84,6 +91,10 @@ export function createProfiles(path, defaults = defaultProfiles) {
       if (accounts.some((p) => p.id !== profile.id && p.provider === profile.provider &&
           (p.home ?? p.keyEnv ?? '') === scope && p.projectId === profile.projectId)) {
         throw new InputError('An account already uses that provider and configuration. Choose its other login directory or key variable.');
+      }
+      if (accounts.some((p) => p.id !== profile.id && p.provider === profile.provider && p.label === profile.label &&
+          (p.planLabel || '') === (profile.planLabel || ''))) {
+        throw new InputError('Choose a distinct account name or a distinct Claude plan under this account.');
       }
       save(existing ? accounts.map((p) => p.id === profile.id ? profile : p) : [...accounts, profile]);
       return profile;

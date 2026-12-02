@@ -7,7 +7,8 @@ import { homedir } from 'node:os';
 import { dirname, isAbsolute, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const label = 'local.yumi-meter';
+const syncOnly = process.argv[3] === 'console';
+const label = syncOnly ? 'local.yumi-meter-console-sync' : 'local.yumi-meter';
 const root = dirname(dirname(fileURLToPath(import.meta.url)));
 const agents = join(homedir(), 'Library', 'LaunchAgents');
 const plist = join(agents, label + '.plist');
@@ -34,7 +35,7 @@ function renderPlist() {
   const defaults = ['/opt/homebrew/bin', '/usr/local/bin', join(homedir(), '.local', 'bin'), '/usr/bin', '/bin', '/usr/sbin', '/sbin'];
   // Homebrew's bin symlink survives patch upgrades, unlike its versioned Cellar path.
   const node = findOnPath('node', [...defaults, ...dirs], realpathSync(process.execPath)) || process.execPath;
-  const cliDirs = ['codex', 'claude'].map(name => findOnPath(name, dirs)).filter(Boolean).map(path => dirname(path));
+  const cliDirs = ['codex', 'claude', 'az'].map(name => findOnPath(name, dirs)).filter(Boolean).map(path => dirname(path));
   const port = process.env.YUMI_METER_PORT || '47831';
   if (!/^\d+$/.test(port) || Number(port) < 1 || Number(port) > 65535) {
     throw new Error('Choose a YUMI_METER_PORT from 1 to 65535.');
@@ -55,14 +56,15 @@ function renderPlist() {
     '  <key>Label</key><string>' + label + '</string>',
     '  <key>ProgramArguments</key><array>',
     '    <string>' + xml(node) + '</string>',
-    '    <string>' + xml(join(root, 'src', 'server.mjs')) + '</string>',
+    '    <string>' + xml(join(root, 'src', syncOnly ? 'console-sync.mjs' : 'server.mjs')) + '</string>',
+    ...(syncOnly ? ['    <string>sync</string>'] : []),
     '  </array>',
     '  <key>WorkingDirectory</key><string>' + xml(root) + '</string>',
     '  <key>EnvironmentVariables</key><dict>', ...vars, '  </dict>',
     '  <key>RunAtLoad</key><true/>',
-    '  <key>KeepAlive</key><true/>',
-    '  <key>StandardOutPath</key><string>' + xml(join(logs, 'stdout.log')) + '</string>',
-    '  <key>StandardErrorPath</key><string>' + xml(join(logs, 'stderr.log')) + '</string>',
+    syncOnly ? '  <key>StartInterval</key><integer>300</integer>' : '  <key>KeepAlive</key><true/>',
+    '  <key>StandardOutPath</key><string>' + xml(join(logs, syncOnly ? 'sync.log' : 'stdout.log')) + '</string>',
+    '  <key>StandardErrorPath</key><string>' + xml(join(logs, syncOnly ? 'sync-error.log' : 'stderr.log')) + '</string>',
     '</dict></plist>', '',
   ].join('\n');
 }
@@ -116,7 +118,7 @@ function main(action) {
   } finally {
     rmSync(stage, { recursive: true, force: true });
   }
-  console.log('Installed ' + label + ' at http://127.0.0.1:' + (process.env.YUMI_METER_PORT || '47831'));
+  console.log(syncOnly ? 'Installed the outbound Yumi Meter sync. It runs every five minutes.' : 'Installed ' + label + ' at http://127.0.0.1:' + (process.env.YUMI_METER_PORT || '47831'));
 }
 
 try { main(process.argv[2]); }

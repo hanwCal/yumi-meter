@@ -55,6 +55,34 @@ chmod 600 "$HOME/.config/yumi-meter/keys.env"
 
 Account names, profile directories and key variable names are saved in `~/.config/yumi-meter/accounts.json`. Setting `XDG_CONFIG_HOME` moves both configuration files. Subscription authentication stays with the provider CLI. Readings stay in memory. GitHub hosts the source code and the synthetic preview. The dashboard listens on loopback.
 
+## Sync to the engineering console
+
+Yumi engineers assigned to the Dev Console can use the [hosted Meter](https://console.yumihealth.ai/tools/meter). It has a private view for each engineer. Your Mac uploads display aliases, measured percentages and reset times; API billing profiles also report their usage and costs. Provider credentials, project IDs, profile paths, and collector error text stay on the device.
+
+Open **Collector setup** in the console and copy the `npm run console:connect` command. This checks your Azure CLI sign-in against the engineer-only service and pins this device to the signed-in account. Then run:
+
+```sh
+npm run console:sync
+npm run console:install
+```
+
+The macOS sync service wakes every five minutes and makes outbound HTTPS requests. It works without the local web server. To remove a previously installed local dashboard, run `npm run service:remove` after checking the first hosted reading. To remove background sync, run `npm run console:remove`.
+
+### Multiple accounts and Claude plans
+
+Each CLI profile uses the specific subscription or workspace selected at sign-in. To see two Claude plans under one account, sign in to the appropriate workspace in **each** profile, then register each with the same account alias and a different plan alias:
+
+```sh
+mkdir -p "$HOME/.claude-personal" "$HOME/.claude-company"
+CLAUDE_CONFIG_DIR="$HOME/.claude-personal" claude auth login
+CLAUDE_CONFIG_DIR="$HOME/.claude-company" claude auth login
+npm run profile:add -- --provider claude --account Studio --plan Personal --home "$HOME/.claude-personal"
+npm run profile:add -- --provider claude --account Studio --plan Company --home "$HOME/.claude-company"
+npm run console:sync
+```
+
+Use a different account alias for another login. Meter shows the reported plan type and tracks every plan's windows independently, including when two workspaces both report the same plan type. For Codex, use distinct account aliases and separate `CODEX_HOME` directories. To rename an existing CLI profile, pass its printed `--id` to `profile:add`. For API billing use `--provider openai-api` or `anthropic-api`, `--account` and `--key-env`. The interactive local account editor also supports the Claude plan alias.
+
 ## Local HTTP API
 
 | Method | Path | Purpose |

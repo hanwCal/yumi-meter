@@ -70,6 +70,9 @@
         <label class="field">Account name<input id="account-name" required maxlength="80" placeholder="e.g. Personal or Work" autocomplete="off"></label>
         <label class="field">Provider<select id="account-provider"><option value="codex">Codex subscription</option><option value="claude">Claude subscription</option>
           <option value="openai-api">OpenAI API billing</option><option value="anthropic-api">Anthropic API billing</option></select></label>
+        <label class="field" id="plan-field" hidden>Claude plan or workspace name <span class="optional">(optional)</span>
+          <input id="plan-label" maxlength="80" placeholder="e.g. Personal Max or Company Team" autocomplete="off">
+          <span class="hint">Use the same account name and a separate sign-in directory for each workspace you own.</span></label>
         <div id="cli-fields">
           <label class="field">CLI sign-in<select id="home-mode"><option value="default">Default sign-in on this computer</option><option value="other">Separate account directory</option></select></label>
           <label class="field" id="home-field" hidden>Configuration directory<input id="home" placeholder="~/.codex-work" autocomplete="off" spellcheck="false">

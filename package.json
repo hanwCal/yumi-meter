@@ -4,12 +4,19 @@
   "private": true,
   "type": "module",
   "description": "A local dashboard for Codex and Claude subscription quotas and API spend.",
-  "engines": { "node": ">=22" },
+  "engines": {
+    "node": ">=22"
+  },
   "scripts": {
     "start": "node src/server.mjs",
     "demo": "node src/server.mjs --demo",
     "service:install": "node scripts/service.mjs install",
     "service:remove": "node scripts/service.mjs remove",
-    "test": "node --test test/*.test.mjs"
+    "test": "node --test test/*.test.mjs",
+    "profile:add": "node src/console-sync.mjs add",
+    "console:connect": "node src/console-sync.mjs connect",
+    "console:sync": "node src/console-sync.mjs sync",
+    "console:install": "node scripts/service.mjs install console",
+    "console:remove": "node scripts/service.mjs remove console"
   }
 }

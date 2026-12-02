@@ -112,11 +112,11 @@ function summary(accounts, now) {
   }
   const remaining = tightest ? 100 - tightest.window.usedPercent : null;
   byId('quota-value').textContent = tightest ? number.format(remaining) + '%' : '—';
-  byId('quota-detail').textContent = tightest ? tightest.account.label + ' · ' + tightest.window.label : 'No current quota reading';
+  byId('quota-detail').textContent = tightest ? [tightest.account.label, tightest.account.planLabel, tightest.window.label].filter(Boolean).join(' · ') : 'No current quota reading';
   byId('quota-dial').replaceChildren(gauge(remaining));
   byId('quota-dial').classList.toggle('unavailable', !tightest);
   byId('reset-value').textContent = next ? interval(next.reset - now) : '—';
-  byId('reset-detail').textContent = next ? next.account.label + ' · ' + next.window.label + ' · ' + localDateTime.format(next.reset) : 'No upcoming reset reported';
+  byId('reset-detail').textContent = next ? [next.account.label, next.account.planLabel, next.window.label].filter(Boolean).join(' · ') + ' · ' + localDateTime.format(next.reset) : 'No upcoming reset reported';
   byId('reset-dial').replaceChildren(clock(next?.reset ?? null));
   byId('reset-dial').classList.toggle('unavailable', !next);
 }
@@ -242,6 +242,7 @@ function accountCard(account, now) {
   id.append(node('h3', '', account.label));
   const provider = node('div', 'provider-line');
   provider.append(node('span', '', brands[account.provider]));
+  if (account.planLabel) provider.append(node('span', '', account.planLabel));
   if (account.plan && account.plan !== 'API billing') {
     provider.append(node('span', '', planNames.get(account.plan.toLowerCase()) ?? account.plan));
   }
@@ -369,6 +370,8 @@ function syncFields() {
   const provider = byId('account-provider').value;
   const api = provider.endsWith('-api');
   const other = byId('home-mode').value === 'other';
+  byId('plan-field').hidden = provider !== 'claude';
+  byId('plan-label').disabled = provider !== 'claude';
   byId('cli-fields').hidden = api;
   byId('api-fields').hidden = !api;
   byId('home-field').hidden = !other;
@@ -402,6 +405,7 @@ function openEditor(account = null) {
   byId('editor-title').textContent = account ? 'Edit account' : 'Add account';
   byId('save').textContent = account ? 'Save changes' : 'Add account';
   byId('account-name').value = account?.label || '';
+  byId('plan-label').value = account?.planLabel || '';
   byId('account-provider').value = account?.provider || (byId('providers').value === 'all' ? 'codex' : byId('providers').value);
   const hasDefault = snapshot.accounts.some((item) => item.provider === byId('account-provider').value && !item.home);
   byId('home-mode').value = account ? (account.home ? 'other' : 'default') : (hasDefault ? 'other' : 'default');
@@ -463,6 +467,7 @@ byId('account-form').addEventListener('submit', (event) => {
   const label = byId('account-name').value.trim();
   const provider = byId('account-provider').value;
   const body = { label, provider };
+  if (provider === 'claude' && byId('plan-label').value.trim()) body.planLabel = byId('plan-label').value.trim();
   if (!label) return displayError('form-error', 'Enter an account name.');
   if (editingId) body.id = editingId;
   if (provider.endsWith('-api')) {

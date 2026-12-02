@@ -1,0 +1,143 @@
+import { execFile } from 'node:child_process';
+import { promisify, parseArgs } from 'node:util';
+import { mkdir, readFile, rename, writeFile } from 'node:fs/promises';
+import { dirname, join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { randomUUID } from 'node:crypto';
+import { createProfiles, defaultConfigPath } from './profiles.mjs';
+import { readCodex } from './codex.mjs';
+import { readClaude } from './claude.mjs';
+import { readApiSpend } from './api-spend.mjs';
+
+const origin = 'https://console.yumihealth.ai';
+const uuid = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
+const execute = promisify(execFile);
+const readers = { codex: readCodex, claude: readClaude, 'openai-api': readApiSpend, 'anthropic-api': readApiSpend };
+
+// Only these display fields are allowed to leave the device. Provider responses,
+// login paths, key-variable names and error messages are deliberately excluded.
+export async function collectSnapshot(profiles, providers = readers) {
+  const observedAt = new Date().toISOString();
+  const accounts = await Promise.all(profiles.map(async (profile) => {
+    const base = { label: profile.label, provider: profile.provider, plan: null, windows: [] };
+    if (profile.planLabel) base.planLabel = profile.planLabel;
+    let data;
+    try { data = await providers[profile.provider](profile); }
+    catch { return { ...base, status: 'unavailable', updatedAt: null }; }
+    const row = { ...base, plan: data.plan, status: 'ready', updatedAt: new Date().toISOString(),
+      windows: (data.windows || []).map(({label, usedPercent, resetAt}) => ({label, usedPercent, resetAt})) };
+    if (profile.provider.endsWith('-api')) {
+      if (Array.isArray(data.spend) && !data.notes?.some((note) => note.startsWith('Spend unavailable.'))) {
+        row.spend = data.spend.map(({amount, currency}) => ({amount, currency}));
+      }
+      if (data.apiUsage) {
+        const {inputTokens, outputTokens, requests} = data.apiUsage;
+        row.apiUsage = {inputTokens, outputTokens, requests};
+      }
+      if (data.periodStart && data.periodEnd) {
+        row.periodStart = data.periodStart;
+        row.periodEnd = data.periodEnd;
+      }
+      if (data.rateLimits?.length) {
+        row.rateLimits = data.rateLimits.map(({label, limits}) => ({
+          label, limits: limits.map(({label, value}) => ({label, value})),
+        }));
+      }
+    }
+    return row;
+  }));
+  return { observedAt, accounts };
+}
+
+async function credential(tenant, client) {
+  if (!uuid.test(tenant) || !uuid.test(client)) throw new Error('Use the tenant and client IDs shown on the Console Meter page.');
+  let stdout;
+  try {
+    ({stdout} = await execute('az', ['account', 'get-access-token', '--tenant', tenant,
+      '--scope', 'api://' + client + '/Meter.Sync', '--query', 'accessToken', '-o', 'tsv',
+      '--only-show-errors'], { timeout: 25_000, maxBuffer: 128_000 }));
+  } catch {
+    throw new Error('Azure CLI could not obtain Meter access. Sign in with az login --tenant ' + tenant +
+      ' --scope api://' + client + '/Meter.Sync and use an assigned engineering account.');
+  }
+  const token = stdout.trim();
+  let claims;
+  try { claims = JSON.parse(Buffer.from(token.split('.')[1], 'base64url').toString()); } catch { /* Invalid Azure CLI response. */ }
+  // The service validates the token. These comparisons pin this device to
+  // the engineer who connected it, including when Azure CLI switches users.
+  if (!claims || claims.tid?.toLowerCase() !== tenant.toLowerCase() || !uuid.test(claims.oid) ||
+      ![client.toLowerCase(), 'api://' + client.toLowerCase()].includes(String(claims.aud).toLowerCase()) ||
+      !String(claims.scp || '').split(' ').includes('Meter.Sync')) {
+    throw new Error('Azure CLI returned a token for a different tenant, audience, or scope.');
+  }
+  return {token, owner: claims.oid.toLowerCase()};
+}
+
+async function request(path, token, body) {
+  let response;
+  try {
+    response = await fetch(origin + path, {
+      method: body ? 'PUT' : 'GET', redirect: 'manual', signal: AbortSignal.timeout(25_000),
+      headers: { Authorization: 'Bearer ' + token, ...(body ? {'Content-Type': 'application/json'} : {}) },
+      ...(body ? {body: JSON.stringify(body)} : {}),
+    });
+  } catch { throw new Error('Could not reach the Dev Console over HTTPS.'); }
+  if (!response.ok) {
+    const guidance = [302, 401, 403].includes(response.status) ? ' Check your engineer assignment and sign-in.'
+      : response.status === 400 ? ' Check account aliases and plan names. Use display labels without emails, paths, or secrets.'
+      : response.status === 409 ? ' A more recent snapshot was already received.' : '';
+    throw new Error('Console returned HTTP ' + response.status + '.' + guidance);
+  }
+  return response;
+}
+
+async function run(action, args) {
+  const configPath = defaultConfigPath();
+  const parent = dirname(configPath);
+  const connectionFile = join(parent, 'console.json');
+  if (action === 'add') {
+    const options = Object.fromEntries(['account', 'provider', 'plan', 'home', 'key-env', 'project', 'id']
+      .map((key) => [key, { type: 'string' }]));
+    const {values} = parseArgs({args, options});
+    const saved = createProfiles(configPath).upsert({
+      id: values.id, label: values.account, provider: values.provider, planLabel: values.plan,
+      home: values.home, keyEnv: values['key-env'], projectId: values.project,
+    });
+    console.log('Saved ' + saved.provider + ' profile ' + saved.id + '.');
+    return;
+  }
+  if (action === 'connect') {
+    const {values} = parseArgs({args, options: { tenant: {type:'string'}, client: {type:'string'} }});
+    const {tenant, client} = values;
+    const {token, owner} = await credential(tenant, client);
+    const response = await request('/api/meter/connection', token);
+    const info = await response.json();
+    if (info?.tenantId?.toLowerCase() !== tenant.toLowerCase() || info?.clientId?.toLowerCase() !== client.toLowerCase()) {
+      throw new Error('The Dev Console did not confirm these connection settings.');
+    }
+    await mkdir(parent, {recursive:true, mode:0o700});
+    const tmp = connectionFile + '.' + randomUUID() + '.tmp';
+    await writeFile(tmp, JSON.stringify({tenant, client, owner}) + '\n', {mode:0o600, flag:'wx'});
+    await rename(tmp, connectionFile);
+    console.log('Connected this device to your engineering account.');
+    return;
+  }
+  if (action !== 'sync' || args.length) throw new Error('Use connect, sync, or add.');
+  let config;
+  try { config = JSON.parse(await readFile(connectionFile, 'utf8')); }
+  catch { throw new Error('Connect this Mac first using the command on the Console Meter page.'); }
+  const {token, owner} = await credential(config.tenant, config.client);
+  if (config.owner !== owner) throw new Error('The Azure CLI user changed. Reconnect explicitly before sharing readings.');
+  try { process.loadEnvFile(join(parent, 'keys.env')); } catch (e) { if (e.code !== 'ENOENT') throw new Error('Could not load private API key settings.'); }
+  const snapshot = await collectSnapshot(createProfiles(configPath).list());
+  await request('/api/meter', token, snapshot);
+  const ready = snapshot.accounts.filter((p) => p.status === 'ready').length;
+  console.log('Synced ' + snapshot.accounts.length + ' profiles (' + ready + ' reporting) to your private Console Meter.');
+}
+
+if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  run(process.argv[2], process.argv.slice(3)).catch((error) => {
+    console.error(error.message);
+    process.exitCode = 1;
+  });
+}
