@@ -1,0 +1,15 @@
+{
+  "name": "yumi-meter",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "A local dashboard for Codex and Claude subscription quotas and API spend.",
+  "engines": { "node": ">=22" },
+  "scripts": {
+    "start": "node src/server.mjs",
+    "demo": "node src/server.mjs --demo",
+    "service:install": "node scripts/service.mjs install",
+    "service:remove": "node scripts/service.mjs remove",
+    "test": "node --test test/*.test.mjs"
+  }
+}
