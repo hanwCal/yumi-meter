@@ -1,5 +1,6 @@
 import { countdown, nextWindowResets, upcomingResets } from './reset-time.js';
 import { compactRows } from './compact.js';
+import { mostUsedWindow, rateLimitUsage, validPercent } from './quota.js';
 
 const byId = (id) => document.getElementById(id);
 const brands = { codex: 'Codex', claude: 'Claude', 'openai-api': 'OpenAI API', 'anthropic-api': 'Anthropic API' };
@@ -84,16 +85,12 @@ function button(label, className, click) {
   return item;
 }
 
-function safePercent(value) {
-  return Number.isFinite(value) && value >= 0 && value <= 100;
-}
-
 function gauge(value) {
   const svg = svgNode('svg', { viewBox: '0 0 96 96' });
   svg.append(svgNode('circle', { cx:48, cy:48, r:38, fill:'#f6faf8', stroke:'#dce8e3', 'stroke-dasharray':'1 4' }));
   const arc = { cx:48, cy:48, r:29, fill:'none', 'stroke-width':7, pathLength:100, transform:'rotate(-90 48 48)' };
   svg.append(svgNode('circle', { ...arc, stroke:'#dde9e4' }));
-  if (value !== null && value > 0) svg.append(svgNode('circle', { ...arc, stroke: value <= 15 ? '#a97557' : '#448779',
+  if (value !== null && value > 0) svg.append(svgNode('circle', { ...arc, stroke: value >= 90 ? '#bd7162' : value >= 75 ? '#b58b48' : '#448779',
     'stroke-dasharray': value + ' ' + (100 - value), 'stroke-linecap':'round' }));
   svg.append(svgNode('circle', { cx:48, cy:48, r:4, fill: value === null ? '#cddbd5' : '#78a79a' }));
   return svg;
@@ -117,22 +114,12 @@ function clock(reset) {
 }
 
 function summary(accounts, now) {
-  let tightest = null;
-  for (const account of accounts) {
-    if (!available || account.status !== 'ready') continue;
-    for (const window of account.windows || []) {
-      const reset = stamp(window.resetAt);
-      if (Number.isFinite(reset) && reset <= now) continue;
-      if (safePercent(window.usedPercent) && (!tightest || window.usedPercent > tightest.window.usedPercent)) {
-        tightest = { account, window };
-      }
-    }
-  }
-  const remaining = tightest ? 100 - tightest.window.usedPercent : null;
-  byId('quota-value').textContent = tightest ? number.format(remaining) + '%' : '—';
-  byId('quota-detail').textContent = tightest ? [tightest.account.email || tightest.account.label, tightest.account.planDisplayName || tightest.account.planLabel, tightest.window.label].filter(Boolean).join(' · ') : 'No current quota reading';
-  byId('quota-dial').replaceChildren(gauge(remaining));
-  byId('quota-dial').classList.toggle('unavailable', !tightest);
+  const highest = available ? mostUsedWindow(accounts, now) : null;
+  const used = highest?.window.usedPercent ?? null;
+  byId('quota-value').textContent = used != null ? number.format(used) + '%' : '—';
+  byId('quota-detail').textContent = highest ? [highest.account.email || highest.account.label, highest.account.planDisplayName || highest.account.planLabel, highest.window.label].filter(Boolean).join(' · ') : 'No current quota reading';
+  byId('quota-dial').replaceChildren(gauge(used));
+  byId('quota-dial').classList.toggle('unavailable', !highest);
 }
 
 function resetIdentity(account) {
@@ -197,8 +184,8 @@ function tickClocks() {
     if (at > now) continue;
     delete element.dataset.expires;
     element.classList.add('aged');
-    const remaining = element.querySelector('.window-remaining');
-    if (remaining) remaining.prepend('Last reading · ');
+    const usage = element.querySelector('.window-used');
+    if (usage) usage.prepend('Last reading · ');
     element.querySelector('.window-reset').textContent = 'Reset passed ' + localDateTime.format(at) + ' · awaiting update';
   }
   for (const row of document.querySelectorAll('.capacity-row[data-expires]')) {
@@ -220,8 +207,8 @@ function quotaRow(window, account, now) {
   const aged = expired || account.status === 'stale' || !available;
   const wrapper = node('div', 'quota-row' + (aged ? ' aged' : ''));
   const head = node('div', 'quota-heading');
-  const valid = safePercent(window.usedPercent);
-  head.append(node('span', 'label', window.label), node('span', 'used', valid ? number.format(window.usedPercent) + '% used' : 'Usage unavailable'));
+  const valid = validPercent(window.usedPercent);
+  head.append(node('span', 'label', window.label), node('span', valid ? 'used window-used' : 'used', valid ? (aged ? 'Last reading · ' : '') + number.format(window.usedPercent) + '% used' : 'Usage unavailable'));
   wrapper.append(head);
   if (valid) {
     const progress = node('progress', 'track' + (window.usedPercent >= 90 ? ' low' : window.usedPercent >= 75 ? ' warn' : ''));
@@ -231,7 +218,6 @@ function quotaRow(window, account, now) {
     wrapper.append(progress);
   }
   const meta = node('div', 'quota-meta');
-  if (valid) meta.append(node('span', 'window-remaining', (aged ? 'Last reading · ' : '') + number.format(100 - window.usedPercent) + '% remaining'));
   let text = 'Reset time unavailable';
   if (Number.isFinite(reset)) {
     text = expired ? 'Reset passed ' + localDateTime.format(reset) + ' · awaiting update'
@@ -311,19 +297,22 @@ function apiActivity(account) {
 
 function capacityObservations(observations, now) {
   const section = node('section', 'capacity');
-  section.append(node('h4', '', 'Request capacity'));
+  section.append(node('h4', '', 'Rate-limit usage'));
   for (const observation of observations) {
     const reset = stamp(observation.resetAt);
-    if (Number.isFinite(reset) && reset <= now) continue;
+    const observedAt = stamp(observation.observedAt);
+    // The collector retains an observation without a reset for five minutes.
+    const expires = observation.resetAt == null ? observedAt + 300_000 : reset;
+    if (!available || !Number.isFinite(observedAt) || observedAt > now || !Number.isFinite(expires) || expires <= now) continue;
     const row = node('div', 'capacity-row');
-    if (Number.isFinite(reset)) row.dataset.expires = String(reset);
+    row.dataset.expires = String(expires);
     const heading = node('div', 'quota-heading');
-    const availableCount = Number.isFinite(observation.remaining) ? number.format(observation.remaining) : 'Unknown';
-    const limit = Number.isFinite(observation.limit) ? ' of ' + number.format(observation.limit) : '';
+    const used = rateLimitUsage(observation);
     heading.append(node('span', 'label', [observation.model, observation.dimension].filter(Boolean).join(' · ')),
-      node('span', 'used', availableCount + limit + ' remaining'));
+      node('span', 'used', used == null ? 'Usage unavailable' : number.format(used) + ' of ' + number.format(observation.limit) + ' used'));
     row.append(heading);
     const meta = [];
+    if (used == null && Number.isSafeInteger(observation.limit) && observation.limit >= 0) meta.push('Limit ' + number.format(observation.limit));
     const observed = ago(observation.observedAt, now);
     if (observed) meta.push('Observed ' + observed);
     if (Number.isFinite(reset)) meta.push('Resets ' + localDateTime.format(reset));
@@ -465,7 +454,7 @@ function renderCompact(now, nextPerPlan) {
     const table = node('table', 'compact-table');
     table.setAttribute('aria-label', brands[provider] + ' accounts');
     const headers = table.createTHead().insertRow();
-    const columns = provider === 'claude' ? ['Account / plan', 'Quota left', 'Fable left', 'Next reset'] : ['Account / plan', 'Quota left', 'Next reset'];
+    const columns = provider === 'claude' ? ['Account / plan', 'Quota used', 'Fable used', 'Next reset'] : ['Account / plan', 'Quota used', 'Next reset'];
     for (const title of columns) {
       const th = node('th', '', title);
       th.scope = 'col';
@@ -484,7 +473,7 @@ function renderCompact(now, nextPerPlan) {
       if (primary) {
         const label = node('span', 'compact-quota-label', primary.label);
         label.title = primary.title;
-        quotaCell.append(number.format(primary.remaining) + '%', label);
+        quotaCell.append(number.format(primary.usedPercent) + '%', label);
       } else showMissing(quotaCell, reason);
       if (provider === 'claude') {
         const fableCell = row.insertCell();

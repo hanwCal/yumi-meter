@@ -1,3 +1,5 @@
+import { isCurrentWindow } from './quota.js';
+
 const fableMeter = /^Weekly · (?:Claude )?(Fable(?: \d+(?:\.\d+)*)?)$/i;
 const fableFamily = /^Weekly · (?:Claude )?Fable$/i;
 const order = new Intl.Collator('en', { sensitivity: 'base', numeric: true });
@@ -12,19 +14,13 @@ function role(provider, window) {
   return 'other';
 }
 
-function activeWindows(account, now) {
-  return (account.windows || []).filter((window) =>
-    Number.isFinite(window.usedPercent) && window.usedPercent >= 0 && window.usedPercent <= 100 &&
-    (window.resetAt == null || Date.parse(window.resetAt) > now));
-}
-
-function fableRemaining(provider, windows) {
+function fableUsed(provider, windows) {
   if (provider !== 'claude') return null;
   const matches = windows.filter((window) => role(provider, window) === 'fable');
-  if (matches.length === 1) return 100 - matches[0].usedPercent;
+  if (matches.length === 1) return matches[0].usedPercent;
   if (matches.length > 1) {
     const family = matches.filter((window) => fableFamily.test(window.label));
-    if (family.length === 1) return 100 - family[0].usedPercent;
+    if (family.length === 1) return family[0].usedPercent;
   }
   return null;
 }
@@ -41,9 +37,9 @@ function generalWeekly(provider, window) {
 
 function primaryQuota(provider, windows) {
   const sessions = windows.filter((window) => role(provider, window) === 'session');
-  if (sessions.length === 1) return { label:'Session', title:sessions[0].label, remaining:100 - sessions[0].usedPercent };
+  if (sessions.length === 1) return { label:'Session', title:sessions[0].label, usedPercent:sessions[0].usedPercent };
   const weekly = windows.filter((window) => generalWeekly(provider, window));
-  if (weekly.length === 1) return { label:'Weekly', title:weekly[0].label, remaining:100 - weekly[0].usedPercent };
+  if (weekly.length === 1) return { label:'Weekly', title:weekly[0].label, usedPercent:weekly[0].usedPercent };
 
   // Group identical scope and reset before tie-breaking. Conflicting values cannot identify a single reading.
   const candidates = new Map();
@@ -69,18 +65,18 @@ function primaryQuota(provider, windows) {
   if (chosen.kind === 'fable') label = fableMeter.exec(title)?.[1] ?? 'Fable';
   else if (provider === 'claude' && title.startsWith('Weekly · ')) label = title.slice('Weekly · '.length);
   if (label === 'Weekly') label = title === 'Weekly' ? 'Weekly window' : title;
-  return { label, title, remaining:100 - chosen.window.usedPercent };
+  return { label, title, usedPercent:chosen.window.usedPercent };
 }
 
 export function compactRows(accounts, provider, now, connected = true) {
   if (provider !== 'codex' && provider !== 'claude') return [];
   const rows = accounts.filter((account) => account.provider === provider).map((account) => {
-    const windows = connected && account.status === 'ready' ? activeWindows(account, now) : [];
+    const windows = connected && account.status === 'ready' ? (account.windows || []).filter((window) => isCurrentWindow(window, now)) : [];
     const name = account.email || account.label;
     const plan = account.planDisplayName || account.planLabel || account.plan || '';
     return {
       account, name, plan,
-      primary: primaryQuota(provider, windows), fable: fableRemaining(provider, windows),
+      primary: primaryQuota(provider, windows), fable: fableUsed(provider, windows),
     };
   });
   const identities = new Map();
@@ -94,7 +90,7 @@ export function compactRows(accounts, provider, now, connected = true) {
       if (alias) row.plan = [row.plan, alias].filter(Boolean).join(' · ');
     }
   }
-  return rows.sort((a, b) => (b.primary?.remaining ?? -1) - (a.primary?.remaining ?? -1) ||
+  return rows.sort((a, b) => (a.primary?.usedPercent ?? 101) - (b.primary?.usedPercent ?? 101) ||
     order.compare(a.name, b.name) || order.compare(a.plan, b.plan) ||
     order.compare(a.account.label, b.account.label) || a.account.id.localeCompare(b.account.id, 'en'));
 }

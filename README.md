@@ -1,6 +1,6 @@
 # Yumi Meter
 
-A local dashboard for Codex and Claude. See how much of each subscription window is left, which account resets next, and how much your API organizations have used this month.
+A local dashboard for Codex and Claude. See how much of each subscription window you’ve used, which account resets next, and how much your API organizations have used this month.
 
 ![Yumi Meter showing synthetic Codex, Claude, and API accounts](docs/demo.png)
 
@@ -14,11 +14,11 @@ cd yumi-meter
 npm start
 ```
 
-Open [the live dashboard](http://127.0.0.1:47831). It starts with the default Codex and Claude CLI logins and refreshes every five minutes. **Refresh** requests an immediate reading. The summary uses the currently selected providers and excludes stale or expired windows.
+Open [the live dashboard](http://127.0.0.1:47831). It starts with the default Codex and Claude CLI logins and refreshes every five minutes. **Refresh** requests an immediate reading. The summary shows the highest percentage used among current, unexpired windows for the selected providers.
 
 Each subscription card counts down to its next reported reset. Open the [reset timeline](http://127.0.0.1:47831/?view=timeline) to see all upcoming subscription windows and dated API rate-limit observations in your local time zone. The provider filter applies to both views. Countdowns update every second between readings.
 
-The [compact view](http://127.0.0.1:47831/?view=compact) groups plans by provider and sorts them by the displayed **Quota left**. That column shows the session quota when available, then the general weekly quota, then the other reported quota that resets soonest. A single unambiguous reading can also appear without a reset time. The label under each percentage names its window. **Next reset** counts down to the earliest upcoming reset for the plan, and **Fable left** shows Claude’s dedicated Fable allowance. A dash means the collector has no current figure for that column.
+The [compact view](http://127.0.0.1:47831/?view=compact) groups plans by provider and sorts each group by **Quota used**, lowest first, with missing readings last. That column shows the session quota when available, then the general weekly quota, then the other reported quota that resets soonest. A single unambiguous reading can also appear without a reset time. The label under each percentage names its window. **Next reset** counts down to the earliest upcoming reset for the plan, and **Fable used** shows the percentage used of Claude’s dedicated Fable allowance. A dash means the collector has no current figure for that column.
 
 For a preview with synthetic accounts, run `npm run demo` and open [the demo dashboard](http://127.0.0.1:47832). Demo profile changes last for that process. Run `npm test` to exercise the collectors, account management and server.
 
@@ -32,7 +32,7 @@ In **Add account**, choose Codex or Claude and enter the email you use with that
 
 | Account | Setup | Readings |
 | --- | --- | --- |
-| Codex subscription | Sign in using `codex login`. For a second login use a separate `CODEX_HOME`. | Plan, used and remaining percentages, reset times, and credits or an individual limit when provided. |
+| Codex subscription | Sign in using `codex login`. For a second login use a separate `CODEX_HOME`. | Plan, quota percentages used, reset times, and credits or an individual limit when provided. |
 | Claude subscription | Sign in using `claude auth login`. For a second login use a separate `CLAUDE_CONFIG_DIR`. | Session and weekly windows, including model-specific windows, and extra-usage spending when reported. Requires a recent Claude Code CLI with the structured `/usage` report and an eligible claude.ai subscription. |
 | OpenAI API | Choose an organization admin key by environment variable name. You can also enter a project ID. | UTC month-to-date costs, input/output tokens and model requests. A project ID scopes both reports and adds the project's configured rate limits. |
 | Anthropic API | Choose a Console organization admin key by environment variable name. | UTC month-to-date usage and costs and configured organization limits. The UI shows report timestamps when supplied. Billing data can lag usage. |
@@ -104,7 +104,7 @@ curl -s http://127.0.0.1:47831/api/usage |
   jq '.accounts[] | {label, provider, plan, status, windows, updatedAt}'
 ```
 
-API organizations report configured ceilings separately from the remaining capacity of an actual request. If you control an API client, forward selected response headers to your dashboard as soon as the response arrives. The example below uses response data from an ordinary OpenAI call:
+API organizations report configured ceilings separately from active response-header observations. The dashboard shows the count used when the same observation supplies a valid limit and remaining count. If you control an API client, forward selected response headers to your dashboard as soon as the response arrives. The example below uses response data from an ordinary OpenAI call:
 
 ```js
 const observedAt = new Date().toISOString();

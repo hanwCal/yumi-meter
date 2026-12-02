@@ -16,6 +16,7 @@ const staticFiles = new Map([
   ['/style.css', ['style.css', 'text/css; charset=utf-8']],
   ['/app.js', ['app.js', 'text/javascript; charset=utf-8']],
   ['/reset-time.js', ['reset-time.js', 'text/javascript; charset=utf-8']],
+  ['/quota.js', ['quota.js', 'text/javascript; charset=utf-8']],
   ['/compact.js', ['compact.js', 'text/javascript; charset=utf-8']],
   ['/assets/yumi-head.svg', ['assets/yumi-head.svg', 'image/svg+xml']],
   ...['codex', 'claude'].map((provider) => {

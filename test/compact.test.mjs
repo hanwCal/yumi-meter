@@ -8,11 +8,12 @@ const future = new Date(now + 10_000).toISOString();
 const window = (label, usedPercent, role, resetAt = future) => ({ label, usedPercent, role, resetAt });
 const account = (id, provider, windows, extra) => ({ id, provider, label: id, status: 'ready', windows, ...extra });
 
-test('compact ranks the displayed quota, retains zero sessions ahead of weekly fallback and resolves ties', () => {
+test('compact ranks the displayed quota, preserves 0% and 100% session usage ahead of weekly fallback and resolves ties', () => {
   const profiles = [
     account('z', 'codex', [window('General', 20, 'session', null)]),
     account('a', 'codex', [window('Codex · 5 hours', 20)]),
-    account('zero', 'codex', [window('Codex · 5 hours', 100), window('Codex · 7 days', 5)]),
+    account('unused', 'codex', [window('Codex · 5 hours', 0), window('Codex · 7 days', 90)]),
+    account('full', 'codex', [window('Codex · 5 hours', 100), window('Codex · 7 days', 5)]),
     account('expired', 'codex', [window('Codex · 5 hours', 1, 'session', new Date(now).toISOString())]),
     account('invalid', 'codex', [window('General', -1, 'session'), window('General', 0, 'session', 'invalid')]),
     account('weekly', 'codex', [window('Codex · 7 days', 2), window('Codex · Primary', 3), window('Model · 5 hours', 2)]),
@@ -21,10 +22,10 @@ test('compact ranks the displayed quota, retains zero sessions ahead of weekly f
     account('ambiguous', 'codex', [window('A', 4, 'session'), window('B', 5, 'session')]),
     account('api', 'openai-api', [window('Codex · 5 hours', 0)]),
   ];
-  const expected = [['weekly', 98], ['a', 80], ['z', 80], ['zero', 0], ['ambiguous', null],
+  const expected = [['unused', 0], ['weekly', 2], ['a', 20], ['z', 20], ['full', 100], ['ambiguous', null],
     ['expired', null], ['invalid', null], ['other', null], ['stale', null]];
   for (const input of [profiles, profiles.slice().reverse()]) {
-    assert.deepEqual(compactRows(input, 'codex', now).map((row) => [row.name, row.primary?.remaining ?? null]), expected);
+    assert.deepEqual(compactRows(input, 'codex', now).map((row) => [row.name, row.primary?.usedPercent ?? null]), expected);
   }
   assert.ok(compactRows(profiles, 'codex', now, false).every((row) => row.primary === null));
   assert.deepEqual(compactRows(profiles, 'openai-api', now), []);
@@ -38,9 +39,9 @@ test('Claude siblings remain separate, family Fable is preferred and version-onl
     account('other', 'claude', [window('Weekly · all models', 10), window('Weekly · Sonnet', 10), window('Weekly · Fable', 10, 'other')]),
     account('version', 'claude', [window('Version quota', 92.5, 'fable'), window('Session · Fable', 3)]),
   ], 'claude', now);
-  assert.deepEqual(rows.map((row) => [row.account.id, row.primary.remaining, row.fable, row.plan]), [
-    ['personal', 99, 20, 'My plan · Personal'], ['version', 97, 7.5, ''],
-    ['work', 95, null, 'My plan · Office'], ['other', 90, null, ''],
+  assert.deepEqual(rows.map((row) => [row.account.id, row.primary.usedPercent, row.fable, row.plan]), [
+    ['personal', 1, 80, 'My plan · Personal'], ['version', 3, 92.5, ''],
+    ['work', 5, null, 'My plan · Office'], ['other', 10, null, ''],
   ]);
 });
 
@@ -66,11 +67,11 @@ test('sessionless weekly and Fable retain separate percentages and sort weekly-o
     account('second', 'claude', [window('Weekly · Fable', 100, 'fable', earlier), window('Weekly · all models', 62, 'other')]),
     account('first', 'claude', [window('Weekly · Fable', 98, 'fable', earlier), window('Weekly · all models', 60, 'other')]),
   ];
-  assert.deepEqual(compactRows(claude, 'claude', now).map((r) => [r.name, r.primary.label, r.primary.remaining, r.fable]),
-    [['first','Weekly',40,2], ['second','Weekly',38,0]]);
+  assert.deepEqual(compactRows(claude, 'claude', now).map((r) => [r.name, r.primary.label, r.primary.usedPercent, r.fable]),
+    [['first','Weekly',60,98], ['second','Weekly',62,100]]);
   const weekly = { ...window('Codex · 7 days', 30, 'other'), id:'codex/primary', minutes:10080 };
   assert.deepEqual(compactRows([account('sole', 'codex', [weekly])], 'codex', now)[0].primary,
-    { label:'Weekly', title:'Codex · 7 days', remaining:70 });
+    { label:'Weekly', title:'Codex · 7 days', usedPercent:30 });
 });
 
 test('scoped fallback skips conflicting observations, resolves time ties by label and supports one undated quota', () => {
@@ -81,7 +82,7 @@ test('scoped fallback skips conflicting observations, resolves time ties by labe
   const weekly = window('Weekly · all models', 5, 'other', later);
   const scopedLookalike = { ...weekly, id:'subscription/weekly_scoped/all%20models' };
   for (const sameTime of [[sonnet, fable], [fable, sonnet]]) {
-    assert.deepEqual(quota(sameTime), { label:'Fable 2.1', title:fable.label, remaining:30 });
+    assert.deepEqual(quota(sameTime), { label:'Fable 2.1', title:fable.label, usedPercent:70 });
   }
   assert.equal(quota([scopedLookalike, sonnet]).label, 'Sonnet');
   assert.equal(quota([weekly, { ...weekly, usedPercent:95 }, sonnet]).label, 'Sonnet');

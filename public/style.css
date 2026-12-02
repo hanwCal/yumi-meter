@@ -653,6 +653,11 @@ h1 {
   opacity:.55;
 }
 
+.aged .window-used {
+  white-space:normal;
+  text-align:right;
+}
+
 .aged .quota-heading {
   color:#58666e;
 }
